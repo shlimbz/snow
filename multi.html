@@ -939,8 +939,8 @@ function jumpUp(){const s=game;if(!s.jHeld)return;s.jHeld=false;if(s.jConsumed||
 // 떼거나 반대로 누르면 지금 돌던 반 바퀴를 마저 돌아 180° 단위로 맞춤(60° 미만이면 원래 자세로 복귀).
 // 착지 전에 못 끝내면 가까운 쪽으로 맞춰서 → 조향하다가 어중간한 각도로 착지 실패하는 일이 없음.
 function raceAirSpin(s,h,steer){
-  if(RACE.phase==='run')s.heading=clamp(s.heading+steer*RTUNE.airTurn*h,-.7,.7);
-  const st=Math.abs(steer)>.3?Math.sign(steer):0,rate=CFG.spinRate*(s.grabbing?.8:1),left=airLeft();
+  if(RACE.phase==='run'){const h0=s.toHead==null?s.heading:s.toHead,md=RTUNE.airMaxDeg*Math.PI/180;s.heading=clamp(clamp(s.heading+steer*RTUNE.airTurn*h,h0-md,h0+md),-.7,.7)}
+  const st=Math.abs(steer)>.3?Math.sign(steer):0,rate=CFG.spinRate*RTUNE.airSpinK*(s.grabbing?.8:1),left=airLeft();
   const nb=st>0?Math.floor(s.airSpin/180+1e-6)*180+180:Math.ceil(s.airSpin/180-1e-6)*180-180,room=left>Math.abs(nb-s.airSpin)/rate+.1;   // 다음 180°까지 돌 시간이 남았을 때만 계속 회전
   if(st&&room&&(!s.spinDir||s.spinDir===st)&&(s.spinDir||left>.3)){s.spinDir=st;s.spinVel=lerp(s.spinVel,st*rate,1-Math.exp(-h*10));s.airSpin+=s.spinVel*h;
     if(!s._airTip&&RACE.phase==='run'){s._airTip=1;popup('공중: 방향키 = 스핀+조향 · 떼면 자동으로 착지 자세','#d8f6ff','sys')}return}
@@ -971,7 +971,7 @@ function queueFlip(kind){const s=game;const spinning=s.corking||Math.abs(s.spinV
     else s.corkSpinTarget+=(Math.sign(s.corkSpinTarget)||1)*360;
     s.flips.push(t);s.flipTarget-=360}
   else{s.flips.push(kind);s.flipTarget-=360}}
-function takeOff(extraVy,label,kind){const s=game;s.spinDir=0;s.lastKind=kind||'roll';if(kind!=='roll')sfx('pop');s.ev.push({t:'takeoff',kind:kind||'roll',charge:s.charge});
+function takeOff(extraVy,label,kind){const s=game;s.spinDir=0;s.toHead=s.heading;s.lastKind=kind||'roll';if(kind!=='roll')sfx('pop');s.ev.push({t:'takeoff',kind:kind||'roll',charge:s.charge});
   // 경사면 기준 상승 속도 상한: 차지+킥커+립 팝이 겹쳐도 과도하게 날아가지 않게
   {s.bigAir=s.kickKind==='big'||s.kickKind==='mega';s.megaAir=s.kickKind==='mega';const cap=s.kickKind==='mega'?CFG.maxLaunchMega:s.kickKind==='big'?CFG.maxLaunchBig:CFG.maxLaunchRel;s.kickKind='';const sl=baseSlope(s.z),rel=s.vy+extraVy+sl*s.vd;if(rel>cap)extraVy-=rel-cap;if(extraVy<0&&s.vy+sl*s.vd<=cap)extraVy=Math.max(extraVy,0)}
   // 이륙 전부터 누르던 키는 '잠금' → 놓았다 다시 눌러야 에어 트릭 입력으로 인정 (카빙하다 뛰어도 의도치 않은 회전/플립 없음)
@@ -6010,8 +6010,8 @@ for(const id in RCOURSES)RCOURSES[id].len=RSH.COURSE_META[id].len;   // 길이�
 const RTUNE={
   charRace:{usagi:{maxV:1.02},chiikawa:{maxV:.985,accel:1.2,crashT:1.1}},   // 레이스 보정: 치이카와 = 최고속도는 낮지만 가속·회복이 빠른 가벼운 캐릭터
   iceSlip:1.3,springVy:8.5,   // 빙판 미끄러짐(작을수록 더 미끄러움) · 스프링 발판 위로 튀는 속도
-  airTurn:.85,voidFall:.55,   // 길 옆 허공에 이만큼 떠 있으면 추락
-   // 레이스 공중 조향 속도(rad/s)
+  airTurn:.3,airMaxDeg:8,airSpinK:1,   // 레이스 공중: 조향 속도(rad/s) · 점프 순간 방향에서 최대로 꺾을 수 있는 각도(°) · 스핀 속도 배율
+  voidFall:.55,   // 길 옆 허공에 이만큼 떠 있으면 추락
   bankK:125,bankPull:.3,wallPull:1.15,rollK:.8,pipeAirMax:8.5,
   carStat:.6,          // 레이스에서는 캐릭터 능력 차이를 60%만 반영 (패시브는 그대로)
   startV:8,            // GO 순간 출발 속도(m/s)
@@ -6297,8 +6297,8 @@ const BOT_NAMES=['찹쌀','두부','호떡','감자','마카롱','눈송이','�
 function botInit(b){const R=RACE.R;b.v=0;b.vy=0;b.py=baseY(b.z);b.air=false;b.airT=0;b.heading=0;b.spin=0;b.spinTgt=0;b.boostT=0;b.boostCap=0;b.capK=1;b.spinT=0;b.revT=0;b.slideT=0;b.wobT=0;b.shieldT=0;b.ballT=0;b.item=null;b.itemT=0;b.boxDone=new Set();b.padDone=new Set();b.grindR=null;b.hit=0;b.tx=b.x;b.txT=0;
   b.choice=R.splits.map(sp=>Math.floor(Math.random()*(sp.at.length+1)));b.fork=R.forks.map(F=>{const sc=F.roads.findIndex(r=>r.short);return sc>=0&&Math.random()<b.skill*.65?sc:Math.floor(Math.random()*F.roads.length)});b.ledgeTry=R.ledges.map(()=>Math.random()<b.skill*.55);b.fallT=0;b.hid=R.hidden.map(()=>Math.random()<b.skill*.45);b.pref=rand(-.45,.45);b.ph=Math.random()*6.28;b.avoid=Math.random()<.55;b.g=rivalState(b);b.g.yawBase=Math.random()<.5?0:180}
 function botGround(z,x,py){const b=baseY(z),R=RACE.R;const lg=raceLedgeAt(z,x,py);if(lg)return b+LH(lg,z);const dp=raceDrop(z,x);if(dp)return b-dp;for(let i=0;i<R.kickList.length;i++){const k=R.kickList[i];if(k.z>z)break;if(z<=k.z+k.L&&Math.abs(x-k.x)<=k.w/2)return b+kH(k,(z-k.z)/k.L)}return b+raceSurfH(z,x)}
-function botTargetX(b,z){const R=RACE.R,c=pisteCX(z),hw=raceHW(z);let t=b.pref*hw*.7+Math.sin(z*.012+b.ph)*3.5;
-  for(let i=0;i<R.gaps.length;i++){const G=R.gaps[i];if(G.land&&b.z>=G.z0-3&&b.z<=G.z1+G.land.L&&Math.abs(b.x-(c+roadOff(G.road,z)))<40)return c+roadOff(G.road,z)+G.land.at}
+function botTargetX(b,z){b._preJ=false;const R=RACE.R,c=pisteCX(z),hw=raceHW(z);let t=b.pref*hw*.7+Math.sin(z*.012+b.ph)*3.5;
+  for(let i=0;i<R.gaps.length;i++){const G=R.gaps[i];if(G.land&&b.z>=G.z0-9&&b.z<=G.z1+G.land.L&&Math.abs(b.x-(c+roadOff(G.road,z)))<40)return b._preJ=b.z<G.z0,c+roadOff(G.road,z)+G.land.at}
   {const rx=botRingX(b,z);if(rx!=null)return rx}
   // 고지대 숏컷 진입 시도 중인 봇은 램프와 고지대 중심을 따름
   for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(!lg.bridge&&b.ledgeTry[i]&&z>lg.z0-65&&z<lg.z1-8){const sp=R.kickList.find(k=>k.spring&&k.z>lg.z0-60&&k.z<lg.z0);if(sp&&b.z<sp.z+sp.L)return sp.x;return c+roadOff(lg.road,z)+(lg.at||0)}}
@@ -6331,7 +6331,7 @@ function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   // 조향 타겟은 0.08초마다 갱신 (프레임당 봇 3명×treeNear 중복 제거)
   if(!b.grindR){b.txT-=dt;if(b.txT<=0){b.txT=.08;b.tx=botTargetX(b,b.z+Math.max(14,b.v*.55))}
     const wob=(b.revT>0?Math.sin(g.time*5+b.ph)*4:0)+(b.slideT>0?Math.sin(g.time*9)*3:0);
-    const vm=Math.max(9,b.v*.45),vx=clamp((b.tx+wob-b.x)*1.6,-vm,vm)*(b.air?.3:1)*(b.slideT>0?.2:1);b.vxS=(!b.air&&surfAt(b.z,b.x)===1)?lerp(b.vxS||0,vx,1-Math.exp(-dt*RTUNE.iceSlip*1.4)):vx;b.x+=b.vxS*dt;botWallPhys(b);bridgeRail(b,true);b.heading=lerp(b.heading,Math.atan2(vx,Math.max(5,b.v)),1-Math.exp(-dt*6))}
+    const vm=Math.max(9,b.v*.45),vxT=clamp((b.tx+wob-b.x)*(b._preJ&&!b.air?.55:1.6),-vm,vm)*(b.slideT>0?.2:1);let vx=vxT;if(b.air){const lim=b.v*Math.sin(Math.min(.6,RTUNE.airMaxDeg*Math.PI/180*1.25));vx=lerp(b.vxS||0,clamp(vxT,(b.vx0||0)-lim,(b.vx0||0)+lim),1-Math.exp(-dt*RTUNE.airTurn*5))}else b.vx0=b.vxS||0;b.vxS=(!b.air&&surfAt(b.z,b.x)===1)?lerp(b.vxS||0,vx,1-Math.exp(-dt*RTUNE.iceSlip*1.4)):vx;b.x+=b.vxS*dt;botWallPhys(b);bridgeRail(b,true);b.heading=lerp(b.heading,Math.atan2(vx,Math.max(5,b.v)),1-Math.exp(-dt*6))}
   {const w=raceLedgeWall(b.z,b.x,b.py,prevZ,b._lpx);if(w){b.x=w.x;if(w.front)b.v=Math.max(10,b.v*.6)}b._lpx=b.x}   // 고지대 벽
   // 곡선 레일 탑승
   if(!b.air){const r=R.railList.find(r=>b.z>r.z0&&b.z<r.z1&&Math.abs(b.x-railX(r,b.z))<1.8);if(r){if(b.grindR!==r){b.grindR=r}b.x=lerp(b.x,railX(r,b.z),1-Math.exp(-dt*14));b.heading*=.9;b.v=Math.min(b.v+4.2*dt,R.C.maxSpeed*1.08)}else if(b.grindR){const r0=b.grindR;b.grindR=null;if(b.z>=r0.z1-.6)botBoost(b,'grind')}}
@@ -7450,6 +7450,42 @@ const _setPaused0=setPaused;
 setPaused=function(p){if(MODE!=='race'){_setPaused0(p);return}if(RACE.phase==='result'){return}const s=game;if(p&&s.jHeld){s.jHeld=false;s.charge=0}
   paused=p&&!RACE.online;$('rPause').classList.toggle('hide',!p);$('setPanel').classList.add('hide');$('rpInfo').textContent=RACE.online?'온라인 레이스는 멈추지 않아요 · 계속 달리는 중!':'혼자 연습 레이스 · 일시정지';$('rpResume').textContent=RACE.online?'▶ 돌아가기':'▶ 이어하기'};
 // ---- 아이템 버튼 (점프 버튼 바로 위) · E 키 ----
+
+// =====================================================================
+//  🔧 튜닝 패널: 주소 끝에 ?tune 을 붙이면 오른쪽에 ⚙ 버튼이 생김
+//   - 값은 이 기기에만 저장/적용 (온라인 상대의 물리에는 영향 없음)
+// =====================================================================
+const TUNE_DEF=[
+  ['airTurn','공중 조향 속도','rad/초 · 0 = 공중 조향 없음',0,1.5,.05],
+  ['airMaxDeg','공중 최대 꺾임','° · 점프 순간 방향에서 이만큼까지만',0,40,1],
+  ['airSpinK','공중 스핀 속도','배율 · 클수록 빨리 돎',.5,1.8,.05],
+  ['iceSlip','빙판 접지력','작을수록 더 미끄러움',.4,6,.1],
+  ['springVy','스프링 발판 높이','위로 튀는 속도',4,14,.5]];
+const TUNE_BASE={};TUNE_DEF.forEach(d=>TUNE_BASE[d[0]]=RTUNE[d[0]]);
+(()=>{let on=false;try{on=new URLSearchParams(location.search).has('tune')}catch(_){}if(!on)return;
+  try{const sv=JSON.parse(localStorage.getItem('usagiTune')||'{}');for(const k in sv)if(k in TUNE_BASE&&isFinite(sv[k]))RTUNE[k]=+sv[k]}catch(_){}
+  const st=document.createElement('style');st.textContent=`#tuneBtn{position:fixed;right:10px;top:50%;z-index:60;width:44px;height:44px;border-radius:50%;border:2.5px solid #3b2117;background:#fff8ee;font-size:22px;box-shadow:0 3px 0 #3b2117;cursor:pointer}
+#tunePan{position:fixed;right:62px;top:50%;transform:translateY(-50%);z-index:60;width:290px;max-height:86vh;overflow:auto;background:rgba(255,248,238,.96);border:2.5px solid #3b2117;border-radius:16px;box-shadow:0 4px 0 #3b2117;padding:12px 14px;font:600 13px system-ui;color:#3b2117}
+#tunePan.hide{display:none}#tunePan h4{margin:0 0 6px;font-size:15px}#tunePan .r{margin:9px 0}#tunePan .t{display:flex;justify-content:space-between}#tunePan .t b{color:#e2683c}#tunePan small{display:block;opacity:.6;font-weight:500;font-size:11px}
+#tunePan input{width:100%;margin:3px 0 0;accent-color:#ff8a3d}#tunePan .bs{display:flex;gap:6px;margin-top:10px}#tunePan button{flex:1;padding:7px 4px;border:2px solid #3b2117;border-radius:10px;background:#fff;font:700 12px system-ui;color:#3b2117;cursor:pointer}#tunePan .note{font-size:11px;opacity:.65;margin-top:8px;font-weight:500}
+@media (max-width:520px){#tunePan{right:8px;left:8px;width:auto;top:auto;bottom:8px;transform:none;max-height:60vh}#tuneBtn{top:38%}}`;document.head.appendChild(st);
+  const btn=document.createElement('button');btn.id='tuneBtn';btn.textContent='⚙';btn.title='튜닝';
+  const pan=document.createElement('div');pan.id='tunePan';pan.className='hide';
+  const fmt=(d,v)=>d[5]>=1?String(Math.round(v)):(+v).toFixed(2);
+  pan.innerHTML='<h4>🔧 레이스 튜닝</h4>'+TUNE_DEF.map(d=>`<div class="r"><div class="t"><span>${d[1]}</span><b id="tv_${d[0]}"></b></div><small>${d[2]} (기본 ${fmt(d,TUNE_BASE[d[0]])})</small><input type="range" id="ti_${d[0]}" min="${d[3]}" max="${d[4]}" step="${d[5]}"></div>`).join('')
+    +'<div class="bs"><button id="tuReset">기본값</button><button id="tuCopy">값 복사</button><button id="tuClose">닫기</button></div><div class="note">바로 적용돼요 · 이 기기에만 저장 · 온라인 상대의 움직임엔 영향 없음</div>';
+  document.body.appendChild(btn);document.body.appendChild(pan);
+  const save=()=>{const o={};TUNE_DEF.forEach(d=>o[d[0]]=RTUNE[d[0]]);try{localStorage.setItem('usagiTune',JSON.stringify(o))}catch(_){}};
+  const sync=()=>TUNE_DEF.forEach(d=>{const i=document.getElementById('ti_'+d[0]);i.value=RTUNE[d[0]];document.getElementById('tv_'+d[0]).textContent=fmt(d,RTUNE[d[0]])});
+  TUNE_DEF.forEach(d=>{const i=document.getElementById('ti_'+d[0]);i.addEventListener('input',()=>{RTUNE[d[0]]=+i.value;document.getElementById('tv_'+d[0]).textContent=fmt(d,+i.value);save()});
+    i.addEventListener('change',()=>i.blur());i.addEventListener('keydown',e=>e.stopPropagation())});
+  ['pointerdown','touchstart','keydown'].forEach(ev=>{pan.addEventListener(ev,e=>e.stopPropagation(),{passive:true});btn.addEventListener(ev,e=>e.stopPropagation(),{passive:true})});
+  btn.addEventListener('click',()=>{pan.classList.toggle('hide');sync();btn.blur()});
+  document.getElementById('tuClose').addEventListener('click',()=>pan.classList.add('hide'));
+  document.getElementById('tuReset').addEventListener('click',()=>{TUNE_DEF.forEach(d=>RTUNE[d[0]]=TUNE_BASE[d[0]]);save();sync()});
+  document.getElementById('tuCopy').addEventListener('click',e=>{const t=TUNE_DEF.map(d=>d[1]+' '+fmt(d,RTUNE[d[0]])).join(' / ');const b=e.target;
+    const done=()=>{b.textContent='복사됨!';setTimeout(()=>b.textContent='값 복사',1200)};try{navigator.clipboard.writeText(t).then(done,()=>{prompt('복사해서 보내주세요',t)})}catch(_){prompt('복사해서 보내주세요',t)}});
+  sync()})();
 (()=>{const b=$('itemBtn');b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('down');raceUseItem()});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>b.classList.remove('down')));b.addEventListener('contextmenu',e=>e.preventDefault())})();
 window.addEventListener('keydown',e=>{if(MODE!=='race'||e.repeat)return;const k=e.key.toLowerCase();if(k==='e'||k==='shift'||k==='x'){e.preventDefault();raceUseItem()}});
 let _ibKey='init';function syncItemBtn(){const b=$('itemBtn');const ik=RACE.roul>0?RSH.ITEM_KEYS[Math.floor(game.time*14)%RSH.ITEM_KEYS.length]:RACE.item||'';
