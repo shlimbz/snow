@@ -52,7 +52,7 @@ body{display:flex;justify-content:center;padding:14px}.app{width:min(100%,1040px
 .jbtn.down{background:#5aa6e6 var(--grain);transform:translate(2px,3px) rotate(-5deg);box-shadow:1px 2px 0 var(--psh)}
 /* 일시정지 버튼 (화면 위 버튼 줄 대체) */
 .pausebtn{position:absolute;top:10px;right:10px;z-index:7;width:46px;height:46px;border-radius:5px;border:3px solid #fff;background:var(--paper) var(--grain);box-shadow:3px 4px 0 var(--psh);transform:rotate(3deg);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.pausebtn i{display:block;width:6px;height:18px;border-radius:2px;background:var(--ink)}
+.pausebtn i{display:block;width:6px;height:18px;border-radius:2px;background:var(--ink)}.pausebtn{z-index:9}
 .pausebtn:active{transform:translate(2px,3px) rotate(3deg);box-shadow:1px 1px 0 var(--psh)}
 .pausebtn.off{visibility:hidden;pointer-events:none}
 /* 오버레이 패널 */
@@ -383,8 +383,10 @@ window.RACE_SERVER='wss://chii-snow-race.onrender.com';
 </div></div>
 <div class="ov hide" id="rRes"><div class="pcard rr"><div class="tape"></div><h2 id="rrTitle">🏁</h2><ol class="rrlist" id="rrList"></ol><p class="info" id="rrInfo"></p>
   <div class="pgrid"><button class="pbtn primary" id="rrAgain">↻ 다시</button><button class="pbtn" id="rrLobby">로비로</button></div></div></div>
-<div class="ov hide" id="rPause"><div class="pcard"><div class="tape"></div><h2>일시정지</h2><p class="info" id="rpInfo"></p>
-  <button class="pbtn primary" id="rpResume">▶ 이어하기</button><div class="pgrid"><button class="pbtn" id="rpSet">⚙ 설정</button><button class="pbtn" id="rpLeave">레이스 나가기</button></div></div></div>
+<div class="ov hide" id="rPause"><div class="pcard"><div class="tape"></div><h2>레이스 메뉴</h2><p class="info" id="rpInfo"></p>
+  <button class="pbtn primary" id="rpResume">▶ 이어하기</button>
+  <button class="pbtn" id="rpRestart">↻ 다시 시작</button>
+  <div class="pgrid"><button class="pbtn" id="rpSet">⚙ 설정</button><button class="pbtn" id="rpLeave">🚪 나가기</button></div></div></div>
 <div class="deck" id="deck"><div class="dmis" id="deckMis"></div><div class="dhint">↻ 가로로 돌리면 화면이 더 넓어져요</div></div><div id="safeProbe"></div></section>
 </main>
 <script>
@@ -986,7 +988,7 @@ function takeOff(extraVy,label,kind){const s=game;s.spinDir=0;s.toHead=s.heading
 function keydown(e){const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowdown','arrowup',' '].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')input.left=true;if(k==='arrowright'||k==='d')input.right=true;if((k===' '||k==='j')&&!e.repeat)jumpDown();if(k==='k'&&!e.repeat)airSwipe('up');if(k==='l'&&!e.repeat)airSwipe('side');if(k==='r'&&MODE!=='menu'&&MODE!=='race'&&!e.repeat)startMode(MODE);if(MODE==='menu'&&!uiBlocking()&&false){const L=['trick','free','tutorial'];if(+k>=1&&+k<=L.length)startMode(L[+k-1])}if(k==='m'&&MODE!=='race')openMenu();if(k==='arrowup'||k==='w')input.up=true;if((k==='p'||k==='escape')&&!e.repeat)togglePause();if((k==='enter')&&MODE!=='race'&&game.final&&!$('resPanel').classList.contains('hide')&&!e.repeat)startMode(MODE);if(k==='g'&&!e.repeat)debug=!debug;if(k==='n'&&!e.repeat)setMute(!SFX.muted)}
 function keyup(e){const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')input.left=false;if(k==='arrowright'||k==='d')input.right=false;if(k===' '||k==='j')jumpUp();if(k==='arrowup'||k==='w')input.up=false}
 window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',()=>{input.left=input.right=input.up=input.joyOn=false;input.joy=0;jumpUp()});
-function togglePause(){if(!$('setPanel').classList.contains('hide')){closeSettings();return}setPaused(!paused)}
+function togglePause(){if(!$('setPanel').classList.contains('hide')){closeSettings();return}if(MODE==='race'){setPaused($('rPause').classList.contains('hide'));return}setPaused(!paused)}
 setMute(SFX.muted);
 function openPractice(){const r=[];if(REC.prAir)r.push('에어 최고 트릭 '+REC.prAir.toLocaleString()+'점');if(REC.prGrind)r.push('그라인드 퍼펙트 '+REC.prGrind+'회');for(const c of ['easy','mid','hard'])if(REC['prSl_'+c])r.push(COURSES[c].cname+' 연속 '+REC['prSl_'+c]);
   $('prRec').textContent=r.length?'최고 · '+r.join(' · '):'';closeAllPanels();$('pracPanel').classList.remove('hide')}
@@ -1384,6 +1386,7 @@ function recover(){const s=game;s.hitTime=-1;s.crashYaw=0;s.air=false;s.flip=0;s
 //  투영
 // =====================================================================
 function proj(x,y,z){const dz=z-cam.z,dy=y-cam.y,dx=x-cam.x-dz*cam.yawT;const zc=dz*cam.cp-dy*cam.sp;if(zc<.35)return null;const yc=dy*cam.cp+dz*cam.sp;return{x:W/2+cam.f*dx/zc,y:CFG.screenCY-cam.f*yc/zc,s:cam.f/zc}}
+function projSafe(x,y,z){const dz=z-cam.z,dy=y-cam.y,dx=x-cam.x-dz*cam.yawT;const zc=Math.max(.35,dz*cam.cp-dy*cam.sp);const yc=dy*cam.cp+dz*cam.sp;return{x:W/2+cam.f*dx/zc,y:CFG.screenCY-cam.f*yc/zc,s:cam.f/zc}}
 const horizonY=()=>CFG.screenCY-cam.f*cam.sp/cam.cp;
 
 // =====================================================================
@@ -2355,14 +2358,14 @@ function drawWorld(){
   const playerJ=jOf(s.z),fogK=ENV.fogK,groomed=!M.free;   // 프리런은 정설 자국(코듀로이) 없는 자연 설면
   TFAR.j=-1;TFAR.y=OCC_ALL;
   const drawSeg=j=>{const a=pts[j],b=pts[j+1];if(!a||!b)return;const fr=clamp((a.z-cam.z)/VIEW_DIST,0,1),fog=Math.min(.96,Math.pow(fr,1.1)*.85*fogK);
-    if(b.sy>=a.sy)return;if(j>TFAR.j){TFAR.j=j;TFAR.f=fog}
+    const rth=M.race&&RACE_THEMES[RACE.cid],isRB=!!(rth&&rth.space);
+    if(b.sy>=a.sy&&(!isRB||rbFlatSkip(a.z,b.z)))return;if(j>TFAR.j){TFAR.j=j;TFAR.f=fog}
     const g=(baseY(a.z)-baseY(b.z))/(b.z-a.z),shadeK=clamp((g-TAN)*3.2,-.35,.35);
     const tone=(c)=>mixC(shadeCol(c,shadeK),C_FOG,fog);
     const alt=Math.floor(a.i/3)%2===0;
     const la=a.lf,ra=a.rf,lb=b.lf,rb=b.rf;
-    const rth=M.race&&RACE_THEMES[RACE.cid];
-    if(!(rth&&rth.space)){ctx.fillStyle=tone(alt?(rth?rth.off1:C_OFF):(rth?rth.off2:C_OFF2));if(la&&ra&&lb&&rb){ctx.beginPath();ctx.moveTo(la.x,a.sy+.6);ctx.lineTo(ra.x,a.sy+.6);ctx.lineTo(rb.x,b.sy);ctx.lineTo(lb.x,b.sy);ctx.closePath();ctx.fill()}else ctx.fillRect(-120,b.sy,W+240,a.sy-b.sy+1)}
-    const hwA=CFG.halfW*a.s,hwB=CFG.halfW*b.s,jd=(a.z-cam.z)/SEG;if(M.race){raceDrawRoads(a,b,fog,tone,alt,jd);return}
+    if(!isRB){ctx.fillStyle=tone(alt?(rth?rth.off1:C_OFF):(rth?rth.off2:C_OFF2));if(la&&ra&&lb&&rb){ctx.beginPath();ctx.moveTo(la.x,a.sy+.8);ctx.lineTo(ra.x,a.sy+.8);ctx.lineTo(rb.x,b.sy-.4);ctx.lineTo(lb.x,b.sy-.4);ctx.closePath();ctx.fill()}else ctx.fillRect(-120,b.sy-.4,W+240,a.sy-b.sy+1.4)}
+    const hwA=CFG.halfW*a.s,hwB=CFG.halfW*b.s,jd=(a.z-cam.z)/SEG;if(M.race){raceDrawRoads(a,b,fog,tone,alt,jd);raceDrawCanyonSeg(a,b,fog);return}
     ctx.beginPath();ctx.moveTo(a.x-hwA,a.sy+.5);ctx.lineTo(a.x+hwA,a.sy+.5);ctx.lineTo(b.x+hwB,b.sy);ctx.lineTo(b.x-hwB,b.sy);ctx.closePath();ctx.fillStyle=tone(alt?C_PISTE:C_PISTE2);ctx.fill();
     if(groomed&&jd<60){ctx.strokeStyle='rgba(146,184,218,'+(.2*(1-fog))+')';ctx.lineWidth=Math.max(.6,a.s*.06);ctx.beginPath();for(let f=-.85;f<=.86;f+=.17){ctx.moveTo(a.x+f*hwA,a.sy);ctx.lineTo(b.x+f*hwB,b.sy)}ctx.stroke()}   // 코듀로이
     if(fog<.9){ctx.strokeStyle='rgba(132,168,204,'+((groomed?.32:.15)*(1-fog))+')';ctx.lineWidth=Math.max(1,a.s*.12);ctx.beginPath();ctx.moveTo(a.x-hwA,a.sy);ctx.lineTo(b.x-hwB,b.sy);ctx.moveTo(a.x+hwA,a.sy);ctx.lineTo(b.x+hwB,b.sy);ctx.stroke()}
@@ -5394,7 +5397,7 @@ function setPaused(p){const s=game;if(!$('freeResPanel').classList.contains('hid
   paused=p;$('pausePanel').classList.toggle('hide',!p);if(!p)$('setPanel').classList.add('hide');
   if(p){$('pauseMis').innerHTML=M.course?missionHTML(false):'';$('pauseInfo').textContent=M.practice?(pracLabel()+'  ·  '+pracStat()):M.course?(RUN.cname+' · '+(secIdx(s.z)+1)+'/'+RUN.secs.length+' '+secAt(s.z).name+'  ·  '+fmtT2(s.runT)+'  ·  '+Math.floor(s.score).toLocaleString()+'점'):MODE==='tutorial'?'튜토리얼 · LESSON '+(tut.i+1):M.free?freeStat():''}}
 function openSettings(from){UI.setFrom=from;syncSettingsUI();if(from==='pause')$('pausePanel').classList.add('hide');$('setPanel').classList.remove('hide')}
-function closeSettings(){$('setPanel').classList.add('hide');if(UI.setFrom==='pause'&&paused)$('pausePanel').classList.remove('hide');UI.setFrom=null}
+function closeSettings(){$('setPanel').classList.add('hide');if(UI.setFrom==='pause'&&paused)$('pausePanel').classList.remove('hide');else if(UI.setFrom==='rPause'&&MODE==='race'&&RACE.phase!=='result')$('rPause').classList.remove('hide');UI.setFrom=null}
 function syncSettingsUI(){$('setSound').checked=SET.sound;$('setVol').value=Math.round(SET.vol*100);$('volV').textContent=Math.round(SET.vol*100)+'%';$('setSens').value=Math.round(SET.sens*100);$('sensV').textContent=SET.sens.toFixed(1)+'×';
   $('setLefty').checked=SET.lefty;$('setVib').checked=SET.vib;$('setShake').checked=SET.shake;$('setLow').checked=!!SET.lowGfx;$('setSwipe').checked=SET.swipe;$('setGuide').checked=SET.guide;$('setAutoFs').checked=SET.autoFs;$('setVoice').checked=SET.voice;$('setStop').checked=SET.hitstop;$('setSlow').checked=SET.slowmo;if($('setAdmin'))$('setAdmin').checked=SET.adminCarrots}
 function applySettings(){document.body.classList.toggle('lefty',SET.lefty);if(SFX.master)SFX.master.gain.value=SFX.muted?0:SET.vol;saveSet();syncSettingsUI();refit()}
@@ -5971,7 +5974,7 @@ if(ADMIN)$('adminRow').style.display='';
 $('setAdmin').addEventListener('change',e=>{SET.adminCarrots=e.target.checked;applySettings();const mw=$('menuWallet');if(mw)mw.textContent=walletMenuText();if(!$('shopPanel').classList.contains('hide'))renderShop()});
 $('resRetry').addEventListener('click',()=>startMode(MODE));
 $('resMenu').addEventListener('click',()=>openMenu());
-let _pbOff=null;function syncPauseBtn(){const off=MODE==='menu'||paused||!!(game&&game.finished)||uiBlocking();if(off!==_pbOff){_pbOff=off;$('pauseBtn').classList.toggle('off',off)}}
+let _pbOff=null;function syncPauseBtn(){const finHide=MODE!=='race'&&!!(game&&game.finished);const off=MODE==='menu'||paused||finHide||uiBlocking();if(off!==_pbOff){_pbOff=off;$('pauseBtn').classList.toggle('off',off)}}
 let _nextF=0;
 function loop(now){
   {const tgt=(MODE==='menu'||paused)?1000/30:1000/60;if(now<_nextF-3){requestAnimationFrame(loop);return}_nextF=(now-_nextF>tgt)?now+tgt:_nextF+tgt}   // 120Hz 화면에서도 60fps로 고정 · 메뉴는 30fps
@@ -6147,7 +6150,7 @@ const RCOURSES={
       {t:'kick',z:4140,at:0,kind:'big'},{t:'line',z:4260,at:0,n:8,amp:4},
       {t:'pad',z:4560,at:0}]},
   gp:{id:'gp',name:'그랑프리 캐년',emoji:'🏁',env:'sunset',col:'#ff7a3d',camFollow:true,grail:true,noBank:true,
-    desc:'고가도로 X자 교차 · 붉은 협곡 · 빙판 호수 · 대시 링 · 스프링 숏컷',
+    desc:'도로 위 대각선 고가도로 · 붉은 협곡 · 빙판 호수 · 대시 링 · 스프링 숏컷',
     slope:28,pitch:10.2,hw:14,pcx:[12,6],maxSpeed:47,len:5000,
     curves:[[220,440,22],[440,660,-26],[1960,2140,12],[2140,2330,-14],[3620,3780,20],[3780,3940,-22]],
     F:[
@@ -6156,12 +6159,12 @@ const RCOURSES={
       {t:'sign',z:190,at:0,text:'🏁 S커브 · 방호벽'},
       {t:'guard',z0:220,z1:660},{t:'pad',z:330,at:-6},{t:'pad',z:550,at:6},{t:'line',z:420,at:0,n:10,amp:5},
       {t:'box',z:700},
-      // ② X자 고가 교차로: 왼쪽 길은 다리로 올라가 오른쪽으로, 오른쪽 길은 다리 밑을 지나 왼쪽으로!
-      {t:'sign',z:735,at:-9,text:'◀ 고가도로 · 대시 링'},{t:'sign',z:735,at:9,text:'아랫길 · 가속 패드 ▶'},
-      {t:'fork',z0:770,z1:1420,ramp:120,roads:[{o:-18,o1:18,w:8},{o:18,o1:-18,w:8}]},
-      {t:'ledge',bridge:true,road:0,at:0,z0:890,z1:1300,w:8.2,h:8,climb:95},
-      {t:'ring',z:1045,road:0,at:0,h:9.7},{t:'ring',z:1095,road:0,at:0,h:9.7},{t:'ring',z:1145,road:0,at:0,h:9.7},
-      {t:'pad',z:985,road:1,at:0},{t:'pad',z:1205,road:1,at:0},{t:'line',z:1060,road:1,at:0,n:10,amp:3,gold:2},
+      // ② 일반 도로 위를 대각선으로 가로지르는 고가도로! (떨어지면 아래 일반 도로로 자연 복귀)
+      {t:'sign',z:745,at:-10,text:'◀ 고가도로 (대시 링)'},{t:'sign',z:745,at:10,text:'일반 도로 (가속 패드) ▶'},
+      {t:'split',z0:780,z1:1400,at:[],dw:0,widen:9},
+      {t:'ledge',bridge:true,at0:-11,at1:11,z0:820,z1:1340,w:5.6,h:6.8,climb:100},
+      {t:'ring',z:1010,at:-5.3,h:8.5},{t:'ring',z:1080,at:0,h:8.5},{t:'ring',z:1150,at:5.3,h:8.5},
+      {t:'pad',z:940,at:9},{t:'pad',z:1090,at:-7},{t:'pad',z:1230,at:-9},{t:'line',z:960,at:4,n:12,amp:5,gold:2},
       {t:'box',z:1480},
       // ③ 협곡 점프 + 대시 링 (좁은 착지대!)
       {t:'sign',z:1545,at:0,text:'⚠ 협곡 점프 · 착지대 왼쪽'},
@@ -6192,12 +6195,12 @@ const RCOURSES={
       {t:'kick',z:4010,at:-4,kind:'mega',w:10,H:3.8},{t:'gap',z0:4036,z1:4082,a:-34,b:34,land:{at:6,w:5,L:80}},
       {t:'ring',z:4052,at:-1.5,h:9},{t:'ring',z:4072,at:4.8,h:8.5},{t:'ring',z:4092,at:7,h:4.8},
       {t:'box',z:4200},
-      // ⑨ 두 번째 X자 교차로 (이번엔 왼쪽 길이 다리 밑으로!)
-      {t:'sign',z:4235,at:-9,text:'◀ 아랫길 · 가속 패드'},{t:'sign',z:4235,at:9,text:'고가도로 · 대시 링 ▶'},
-      {t:'fork',z0:4270,z1:4870,ramp:110,roads:[{o:-18,o1:18,w:8},{o:18,o1:-18,w:8}]},
-      {t:'ledge',bridge:true,road:1,at:0,z0:4380,z1:4760,w:8.2,h:8,climb:90},
-      {t:'ring',z:4525,road:1,at:0,h:9.7},{t:'ring',z:4570,road:1,at:0,h:9.7},{t:'ring',z:4615,road:1,at:0,h:9.7},
-      {t:'pad',z:4470,road:0,at:0},{t:'pad',z:4670,road:0,at:0},{t:'line',z:4540,road:0,at:0,n:10,amp:3,gold:2},
+      // ⑨ 두 번째 대각선 고가도로 (오른쪽 → 왼쪽 횡단 · 떨어지면 바로 아랫길!)
+      {t:'sign',z:4235,at:-10,text:'◀ 일반 도로 (가속 패드)'},{t:'sign',z:4235,at:10,text:'고가도로 (대시 링) ▶'},
+      {t:'split',z0:4270,z1:4860,at:[],dw:0,widen:9},
+      {t:'ledge',bridge:true,at0:11,at1:-11,z0:4310,z1:4810,w:5.6,h:6.8,climb:95},
+      {t:'ring',z:4490,at:5.5,h:8.5},{t:'ring',z:4560,at:0,h:8.5},{t:'ring',z:4630,at:-5.5,h:8.5},
+      {t:'pad',z:4430,at:-9},{t:'pad',z:4580,at:7},{t:'pad',z:4710,at:9},{t:'line',z:4450,at:-4,n:12,amp:5,gold:2},
       {t:'pad',z:4910,at:0},{t:'line',z:4930,at:0,n:8,amp:4}
     ]},
   rainbow:{id:'rainbow',name:'무지개 스카이로드',emoji:'🌈',env:'night',col:'#ff6fd0',rainbow:true,space:true,camFollow:true,
@@ -6257,6 +6260,106 @@ const RCOURSES={
       {t:'box',z:4510},{t:'sign',z:4530,at:-17,text:'🌈 마지막 트윈 뱅크 · 쿵쿵이'},{t:'guard',z0:4545,z1:5120},
       {t:'thwomp',z:4700,at:-4.5,period:3.8,phase:0,w:4.0},{t:'thwomp',z:4840,at:4.5,period:3.8,phase:1.9,w:4.0},
       {t:'pad',z:5080,at:-3},{t:'pad',z:5080,at:3}]}};
+// =====================================================================
+//  당근·가속 패드·대시 링 배치 (카트 게임식 위험-보상 설계, 실제 주행 시뮬레이션으로 검증)
+//   🥕 쉬운 당근 : 주행 라인 위 완만한 곡선 (그냥 달려도 거의 다 먹음)
+//   🥕 위험 당근 : 점프대 궤적 위(점프대를 타야) · 통나무 위(넘어야) · 쿵쿵이 바로 밑(타이밍) · 착지대 · 코너 안쪽 벽 · 낭떠러지 가장자리 · 파이프 벽 · 레일 위
+//   ⭐ 황금 당근(3개 몫) = 위험 당근에 주로
+//   ⚡ 패드 : 코너 안쪽 라인 · 지름길 · 점프 직후 · 갈림길 한쪽 보상
+//   💫 링 : 점프대 궤적 정점 근처 (그 점프대를 골라 타야 통과)
+//   h:'s' = 파이프·뱅크 노면 높이에 맞춰 띄움 / h 숫자 = 기준 지면 위 높이 (1.7 이상은 점프해야 먹음)
+//   sp = 당근 간격(기본 8.5m) · amp/fq = 좌우 흔들림 폭/빈도(기본 .9, 작을수록 완만) · ax = 코스 중심선 기준 절대 위치(점프 궤적용)
+// =====================================================================
+const ITEM_LAYOUT={
+  carrot:[
+    {t:'line',z:120,at:0,n:8,amp:3,fq:.35},                                      // 쉬움: 출발 직후
+    {t:'line',z:448,ax:.9,n:1,h:2.8},{t:'line',z:457,ax:1.5,n:1,h:4.1},{t:'ring',z:478,ax:1.4,h:6.4},   // 가운데 점프대: 궤적 위 당근 + 정점 링
+    {t:'line',z:462,ax:-9.1,n:1,h:4.7},{t:'line',z:462,ax:12.9,n:1,h:4.7},       // 양옆 점프대: 궤적 위 당근
+    {t:'line',z:535,at:-6,n:7,amp:2,fq:.4},                                      // 쉬움 (착지 후)
+    {t:'line',z:790,road:0,at:0,n:12,amp:2,fq:.4},{t:'pad',z:900,road:0,at:-3},{t:'pad',z:900,road:0,at:3},   // 숲길(안전): 쉬운 당근+패드
+    {t:'line',z:1060,ax:-42.4,n:1,h:3.3},{t:'line',z:1072,ax:-42.1,n:1,h:5.6},{t:'line',z:1086,ax:-42.2,n:1,h:8.0,gold:1},{t:'ring',z:1100,ax:-42.4,h:9.6},{t:'pad',z:1170,road:0,at:0},   // 숲길 점프대 궤적
+    {t:'line',z:856,road:1,at:0,n:5,amp:0,h:1.9},{t:'line',z:981,road:1,at:0,n:5,amp:0,h:1.9},{t:'line',z:1116,road:1,at:0,n:5,amp:0,h:1.9,gold:1},   // 레일 지름길: 레일 위 (그라인드해야 먹음)
+    {t:'line',z:1580,at:0,n:12,amp:3,fq:.5,sp:9,gold:2},{t:'pad',z:1680,at:-6},{t:'pad',z:1790,at:6},   // 동굴
+    {t:'pad',z:2065,at:19.5,h:1.6},{t:'pad',z:2190,at:19.5,h:1.6},{t:'line',z:2045,at:19.5,n:14,amp:0,h:1.6,gold:3},   // 고지대 숏컷
+    {t:'line',z:2080,at:-13.5,n:1,h:2.0,gold:1},{t:'line',z:2175,at:-5,n:1,h:2.0,gold:1},{t:'line',z:2265,at:-14,n:1,h:2.0,gold:1},{t:'pad',z:2230,at:-10},   // 일반길: 통나무 위 (넘어야 먹음)
+    {t:'line',z:2745,at:0,n:5,amp:2,fq:.5},                                      // 쉬움
+    {t:'line',z:2980,at:-19.3,n:6,sp:6,amp:0,gold:2},{t:'pad',z:2995,at:-20},{t:'pad',z:3150,at:-19},   // 협곡: 좁은 착지대 (실제 착지 지점)
+    {t:'line',z:2860,at:19,n:12,amp:3,fq:.6},{t:'pad',z:3060,at:19},{t:'pad',z:3230,at:18},          // 숲길: 나무 사이
+    {t:'line',z:3560,at:0,n:8,amp:4,fq:.5,sp:9},
+    {t:'line',z:3738,ax:-1.3,n:1,h:2.5},{t:'line',z:3746,ax:-1.6,n:1,h:3.3,gold:1},{t:'line',z:3754,ax:-.8,n:1,h:3.0},   // 가운데 점프대 궤적
+    {t:'pad',z:4150,at:-8},{t:'pad',z:4150,at:8},{t:'line',z:4220,at:0,n:8,amp:3,fq:.5}],
+  ice:[
+    {t:'line',z:120,at:0,n:8,amp:3,fq:.35},
+    {t:'line',z:395,at:0,n:12,amp:6,fq:.55,sp:10,gold:2},{t:'pad',z:450,at:0},{t:'pad',z:560,at:-8},{t:'pad',z:560,at:8},   // 빙판 슬라롬 (미끄러워서 어려움)
+    {t:'pad',z:1000,at:-22},{t:'pad',z:1150,at:-22},{t:'pad',z:1300,at:-22},                          // 왼쪽 빙판 고속 차선
+    {t:'line',z:960,at:0,n:12,amp:2,fq:.5},{t:'pad',z:1140,at:0},
+    {t:'line',z:1268,ax:.1,n:1,h:2.8},{t:'line',z:1279,ax:.2,n:1,h:4.5},{t:'line',z:1290,ax:.1,n:1,h:5.5,gold:1},   // 가운데 점프대 궤적
+    {t:'line',z:1293,ax:21.0,n:1,h:4.1},{t:'line',z:1300,ax:21.6,n:1,h:6.2},{t:'ring',z:1320,ax:21.3,h:12.4},   // 오른쪽 빅 점프대: 궤적 + 링
+    {t:'line',z:1016,ax:22.5,n:1,h:4.3},{t:'line',z:1032,ax:23.3,n:1,h:6.9,gold:1},{t:'ring',z:1050,ax:23.0,h:10.5},   // 오른쪽 점프대 궤적 + 링
+    {t:'pad',z:1645,at:-10,h:2.45},{t:'pad',z:1775,at:-10,h:2.45},{t:'line',z:1625,at:-10,n:12,amp:0,h:2.45,gold:3},   // 얼음 고지대
+    {t:'line',z:1650,at:5,n:10,amp:2.5,fq:.5},{t:'pad',z:1840,at:6},
+    {t:'line',z:2240,at:0,n:10,amp:5,fq:.5,sp:10,gold:2},                        // 낭떠러지 능선: 가장자리 지그재그 (빙판 위!)
+    {t:'line',z:2470,at:-5.75,n:1,h:2.0,gold:1},{t:'line',z:2550,at:5.75,n:1,h:2.0,gold:1},           // 능선 통나무 위
+    {t:'pad',z:2980,road:0,at:0},{t:'pad',z:3130,road:0,at:0},{t:'pad',z:3280,road:0,at:0},{t:'line',z:3000,road:0,at:0,n:10,amp:2,fq:.5},   // 얼음 동굴(안전)
+    {t:'line',z:3150,road:1,at:7,n:6,sp:6,amp:0,gold:1},{t:'pad',z:3200,road:1,at:0},{t:'line',z:3240,road:1,at:0,n:8,amp:2,fq:.5},   // 협곡 지름길: 실제 착지 지점
+    {t:'pad',z:3740,at:-16},{t:'pad',z:3880,at:-16},                                                  // 빙판 차선
+    {t:'line',z:3666,at:16,n:5,amp:0,h:1.9},                                                         // 레일 위
+    {t:'line',z:3870,ax:17.3,n:1,h:3.2},{t:'line',z:3880,ax:17.9,n:1,h:4.6,gold:1},   // 오른쪽 점프대 궤적
+    {t:'line',z:4190,at:0,n:8,amp:5,fq:.5,sp:10},{t:'pad',z:4260,at:-7},{t:'pad',z:4260,at:7},{t:'line',z:4420,at:0,n:6,amp:2,fq:.5}],
+  aurora:[
+    {t:'line',z:120,at:0,n:8,amp:3,fq:.35},{t:'ring',z:360,ax:.3,h:11.1},{t:'line',z:400,at:0,n:6,amp:2,fq:.5},   // 출발 빅 점프대 정점 링
+    {t:'line',z:776,road:0,at:0,n:5,amp:0,h:1.9},{t:'line',z:906,road:0,at:0,n:5,amp:0,h:1.9,gold:1},   // 숲길 레일 위
+    {t:'pad',z:1040,road:0,at:-3},{t:'pad',z:1040,road:0,at:3},{t:'line',z:1090,road:0,at:0,n:8,amp:2,fq:.5},
+    {t:'line',z:901,road:1,at:-5,n:5,sp:6,amp:0,gold:2},{t:'pad',z:930,road:1,at:0},{t:'pad',z:1060,road:1,at:0},   // 메가 협곡: 실제 착지 지점
+    {t:'line',z:1330,at:0,n:8,amp:2,fq:.4},                                       // 모굴 입구 (쉬움)
+    {t:'line',z:1411,ax:-14.4,n:1,h:3.1},{t:'line',z:1452,ax:6.3,n:1,h:3.2},{t:'line',z:1635,ax:8.2,n:1,h:4.5,gold:1},   // 모굴 언덕 위 (언덕을 타고 떠야)
+    {t:'pad',z:1985,at:13,h:2.45},{t:'pad',z:2120,at:13,h:2.45},{t:'pad',z:2245,at:13,h:2.45},{t:'line',z:1960,at:13,n:14,amp:0,h:2.45,gold:3},   // 별빛 고지대
+    {t:'line',z:1980,at:-8,n:12,amp:2.5,fq:.5},{t:'pad',z:2100,at:-8},{t:'pad',z:2240,at:-8},          // 수정 동굴
+    {t:'line',z:2500,at:-13,n:10,amp:2.5,fq:.5,gold:1},                          // 옆바람 맞서는 쪽 가장자리
+    {t:'line',z:3078,at:-11,n:5,sp:5.5,amp:0,gold:2},                             // 대협곡: 실제 착지 지점
+    {t:'line',z:3291,at:-18,n:5,amp:0,h:1.9},{t:'line',z:3436,at:-18,n:5,amp:0,h:1.9,gold:1},        // 왼쪽 레일 위
+    {t:'pad',z:3300,at:18},{t:'pad',z:3460,at:18},{t:'pad',z:3620,at:18},{t:'line',z:3380,at:18,n:1,h:2.0,gold:1},{t:'line',z:3540,at:18,n:1,h:2.0,gold:1},   // 오른쪽: 패드 + 통나무 위
+    {t:'line',z:4075,at:0,n:6,amp:4,fq:.5,sp:10},{t:'ring',z:4230,ax:-2.3,h:15.0},{t:'line',z:4300,at:0,n:8,amp:2.5,fq:.5},{t:'pad',z:4560,at:0}],   // 낭떠러지 능선 가장자리 · 마지막 빅 점프 링
+  gp:[
+    {t:'line',z:110,at:0,n:8,amp:3,fq:.35},
+    {t:'line',z:292,at:8,n:4,amp:0},{t:'pad',z:330,at:8},{t:'line',z:505,at:-8,n:4,amp:0},{t:'pad',z:550,at:-8},   // S커브 안쪽 벽 라인
+    {t:'ring',z:1010,at:-5.3,h:8.5},{t:'ring',z:1080,at:0,h:8.5},{t:'ring',z:1150,at:5.3,h:8.5},     // 고가도로
+    {t:'pad',z:940,at:9},{t:'pad',z:1090,at:-7},{t:'pad',z:1230,at:-9},{t:'line',z:960,at:4,n:12,amp:3,fq:.5,gold:2},   // 아랫길
+    {t:'ring',z:1632,ax:-1,h:6.7},{t:'ring',z:1660,ax:-6.8,h:7.3},{t:'line',z:1700,at:-6,n:5,sp:5,amp:0,gold:1},{t:'pad',z:1700,at:-6},   // 협곡 점프 + 실제 착지 지점
+    {t:'pad',z:2010,at:-2.5},{t:'pad',z:2130,at:2.5},{t:'pad',z:2260,at:-2.5},{t:'line',z:1950,at:0,n:10,amp:3,fq:.5},
+    {t:'line',z:2036,at:4.6,n:3,amp:0},{t:'line',z:2216,at:-4.6,n:3,amp:0,gold:1},{t:'line',z:2300,at:0,n:8,amp:3,fq:.5,gold:2},   // 협곡 커브 안쪽 벽
+    {t:'line',z:2585,at:0,n:5,amp:2,fq:.5},                                      // 빙판 호수 입구
+    {t:'line',z:2640,at:0,n:1},{t:'line',z:2700,at:4,n:1},{t:'line',z:2760,at:-6,n:1,gold:1},{t:'line',z:2790,at:9,n:1},{t:'line',z:2830,at:6,n:1},
+    {t:'line',z:2865,at:9,n:1,gold:1},{t:'line',z:2900,at:1,n:1},{t:'line',z:2960,at:2,n:1},{t:'line',z:3000,at:-9,n:1,gold:1},   // 바위섬 슬라롬
+    {t:'pad',z:2730,at:-2},{t:'pad',z:2930,at:2},
+    {t:'pad',z:3240,at:18.5,h:1.8},{t:'pad',z:3380,at:18.5,h:1.8},{t:'line',z:3210,at:18.5,n:14,amp:0,h:1.8,gold:3},   // 절벽길 숏컷
+    {t:'line',z:3260,at:-5,n:1,h:2.0,gold:1},{t:'line',z:3360,at:5,n:1,h:2.0,gold:1},{t:'line',z:3440,at:-5.5,n:1,h:2.0,gold:1},   // 일반길 통나무 위
+    {t:'line',z:3680,at:6,n:3,amp:0},{t:'pad',z:3712,at:6},{t:'line',z:3840,at:-6,n:3,amp:0},{t:'pad',z:3872,at:-6},   // 시케인 안쪽 라인
+    {t:'ring',z:4052,ax:-1.2,h:7.8},{t:'ring',z:4072,ax:3,h:6.5},{t:'ring',z:4092,ax:7.2,h:2.0},{t:'line',z:4100,at:8,n:4,sp:5,amp:0,gold:1},   // 메가 점프 + 실제 착지 지점
+    {t:'ring',z:4490,at:5.5,h:8.5},{t:'ring',z:4560,at:0,h:8.5},{t:'ring',z:4630,at:-5.5,h:8.5},
+    {t:'pad',z:4430,at:-9},{t:'pad',z:4580,at:7},{t:'pad',z:4710,at:9},{t:'line',z:4450,at:-4,n:12,amp:3,fq:.5,gold:2},
+    {t:'pad',z:4910,at:0},{t:'line',z:4930,at:0,n:8,amp:2,fq:.5}],
+  rainbow:[
+    {t:'line',z:90,at:0,n:6,amp:3,fq:.35},
+    {t:'line',z:322,at:6,n:3,amp:0,h:'s'},{t:'line',z:596,at:-9,n:3,amp:0,h:'s'},   // 뱅크 커브 안쪽 (뱅크 면 위)
+    {t:'line',z:430,at:-4.8,n:1,gold:1},{t:'line',z:560,at:4.8,n:1,gold:1},     // 쿵쿵이 바로 밑 (타이밍)
+    {t:'line',z:760,at:0,n:8,amp:0},
+    {t:'pad',z:900,at:0},{t:'line',z:960,at:0,n:10,amp:0},{t:'pad',z:1060,at:0},
+    {t:'line',z:870,at:9.5,n:4,amp:0,h:'s'},{t:'line',z:1000,at:-9.5,n:4,amp:0,h:'s',gold:1},       // 하프파이프 벽 위
+    {t:'ring',z:1234,at:1.5,h:6.4},{t:'ring',z:1256,at:6.5,h:4.8},{t:'line',z:1272,at:9.5,n:5,sp:5,amp:0,gold:1},   // 우주 점프 + 실제 착지 지점
+    {t:'line',z:1540,road:0,at:0,n:6,amp:2,fq:.5},{t:'line',z:1600,road:0,at:0,n:1,gold:1},        // 난간 길: 쿵쿵이 밑
+    {t:'pad',z:1500,road:1,at:0},{t:'pad',z:1640,road:1,at:0},{t:'pad',z:1780,road:1,at:0},          // 좁은 지름길
+    {t:'ring',z:2125,at:2.5,h:1.4},{t:'ring',z:2165,at:-3,h:1.4},
+    {t:'line',z:2320,at:-4.6,n:1,gold:1},{t:'line',z:2440,at:4.6,n:1,gold:1},
+    {t:'ring',z:2580,at:0,h:7.2},
+    {t:'line',z:2800,at:0,n:8,amp:0},{t:'line',z:2905,at:9.5,n:4,amp:0,h:'s'},{t:'line',z:3040,at:-9.5,n:4,amp:0,h:'s',gold:1},   // 커브 파이프 벽
+    {t:'ring',z:3294,ax:4,h:8.3},{t:'ring',z:3316,ax:0,h:7.6},{t:'line',z:3350,at:-5.5,n:4,sp:5,amp:0,gold:1},   // 실제 착지 지점
+    {t:'line',z:3492,at:5.5,n:3,amp:0},{t:'pad',z:3540,at:0},{t:'line',z:3620,at:0,n:1,gold:1},{t:'pad',z:3690,at:0},{t:'line',z:3730,at:-5.5,n:3,amp:0},   // 난간 없는 외길: 가장자리
+    {t:'ring',z:3990,ax:3.3,h:4.3},{t:'ring',z:4035,ax:4.5,h:1.6},
+    {t:'pad',z:4300,at:0},{t:'line',z:4220,at:9.5,n:4,amp:0,h:'s'},{t:'line',z:4392,at:-9.5,n:4,amp:0,h:'s',gold:1},
+    {t:'line',z:4700,at:-4.5,n:1,gold:1},{t:'line',z:4840,at:4.5,n:1,gold:1},
+    {t:'pad',z:5080,at:-3},{t:'pad',z:5080,at:3}]};
+for(const id in ITEM_LAYOUT){const C=RCOURSES[id];if(C)C.F=C.F.filter(f=>f.t!=='line'&&f.t!=='pad'&&f.t!=='ring').concat(ITEM_LAYOUT[id])}
 for(const id in RCOURSES)RCOURSES[id].len=RSH.COURSE_META[id].len;   // 길이는 서버와 공유하는 값으로 통일
 
 // =====================================================================
@@ -6273,7 +6376,7 @@ const RTUNE={
   startWin:.45,        // GO 직전 이 시간(초) 안에 점프를 누르면 스타트 부스트
   rubber:{acc:[0,.6,1.2,1.8],cap:[0,.01,.02,.03],gap:[15,150]},   // 순위별 가속 보정(1등 없음)
   boost:{broc:[3,.14,14],pad:[1.2,.12,12],start:[1.5,.12,12],grind:[1.4,.12,13],carrot:[.8,.07,8]},   // [시간, 최고속도 +, 가속(m/s²)]
-  shield:8,ball:5,ballK:1.2,ballR:2.6,rev:4,slide:1.5,slideV:.85,spin:1.2,ghostHit:.6,cloud:{t:3,k:.72,v:85},
+  shield:8,ball:5.5,ballK:1.55,ballR:3.1,rev:4,slide:1.5,slideV:.85,spin:1.2,ghostHit:.6,cloud:{t:3,k:.72,v:85},
   ghost:{v0:16,acc:30,vmax:78,turn:14,life:9,dodgeH:.75},
   puddleR:1.9,puddleLife:30,boxR:2.2,roulette:1.1};
 const RACE={phase:'lobby',online:false,R:null,cid:'carrot',myId:'me',racers:new Map(),order:[],t:0,cd:0,
@@ -6319,12 +6422,13 @@ function forkAt(z){const R=RACE.R;if(!R)return null;for(let i=0;i<R.forks.length
 function raceRoads(z){const R=RACE.R;if(!R)return[{o:0,w:CFG.halfW}];const A=R.roadsA,i=clamp(Math.round(z/SEG),0,A.length-1);return A[i]}
 function roadOff(ri,z){if(ri==null)return 0;const rr=raceRoads(z);return rr[Math.min(ri,rr.length-1)].o}
 const hidX=z=>{const R=RACE.R,H=R.hidden.find(H=>z>=H.z0-20&&z<=H.z1+20);return H?H.side*(raceHW(z)+H.in+H.w/2):0};
-function featAt(f,z){return f.hid?hidX(z):roadOff(f.road,z)+(f.at||0)}
+function featAt(f,z){return f.ax!=null?f.ax:f.hid?hidX(z):roadOff(f.road,z)+(f.at||0)}
 // 고지대 숏컷 판정: 점프로 충분히 높이 올라왔을 때만 고지대 윗면을 밟음 (못 올라타면 아래 일반 도로 주행!)
 // 고지대 블록 벽: 위에 못 올라탄 채 블록 옆면·앞면으로 들어가면 밖으로 밀어냄 (뚫고 지나가던 문제)
+function ledgeOff(lg,z){const a=lg.at0!=null?lerp(lg.at0,lg.at1,smoother((z-lg.z0)/Math.max(1,lg.z1-lg.z0))):(lg.at||0);return roadOff(lg.road,z)+a}
 function raceLedgeWall(z,x,py,pz,px){const R=RACE.R;if(!R||!R.ledges.length)return null;const b=baseY(z),c=pisteCX(z);
-  for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(z<lg.z0||z>lg.z1)continue;const ro=c+roadOff(lg.road,z),lx=ro+(lg.at||0),hw=lg.w+.4;
-    const Hh=LH(lg,z);if(lg.bridge&&Hh>2.4)continue;   /* 다리 밑은 통과 */
+  for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(z<lg.z0||z>lg.z1||(lg.bridge&&LH(lg,z)>2.4))continue;const ro=c+roadOff(lg.road,z),lx=c+ledgeOff(lg,z),hw=lg.w+.4;if(lg.bridge&&LH(lg,z)<.6)continue;
+    const Hh=LH(lg,z);
     if(Math.abs(x-lx)>hw||py>=b+Hh-.58)continue;
     const side=px!=null&&Math.abs(px-lx)>lg.w+.15,front=!side&&pz<lg.z0+.05,dir=side?Math.sign(px-lx)||1:(Math.sign(ro-lx)||-1);
     return {x:lx+dir*(hw+.05),front,dir,lg}}
@@ -6332,8 +6436,8 @@ function raceLedgeWall(z,x,py,pz,px){const R=RACE.R;if(!R||!R.ledges.length)retu
 function raceInGap(z){const G=RACE.R.gaps;for(let i=0;i<G.length;i++)if(z>=G[i].z0-2&&z<=G[i].z1+6)return true;return false}
 function raceLedgeAt(z,x,py){const R=RACE.R;if(!R||!R.ledges.length)return null;const b=baseY(z),c=pisteCX(z);
   for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(z<lg.z0||z>lg.z1)continue;
-    const lx=c+roadOff(lg.road,z)+(lg.at||0);
-    if(Math.abs(x-lx)<=lg.w&&py>=b+LH(lg,z)-.58)return lg}
+    const lx=c+ledgeOff(lg,z),tol=lg.bridge?.85:.58;
+    if(Math.abs(x-lx)<=lg.w&&py>=b+LH(lg,z)-tol)return lg}
   return null}
 // 낭떠러지·협곡: 그 자리 아래가 비어 있으면 깊이(m), 아니면 0
 function raceDrop(z,x){const R=RACE.R;if(!R||(!R.gaps.length&&!R.cliffs.length))return 0;const d=x-pisteCX(z);
@@ -6391,7 +6495,7 @@ function raceReset(){const s=game,R=RACE.R,C=R.C;CH=raceChar(CH.id);
     if(f.t==='kick'){const x=X(f.z,at),k=f.kind;s.kickers.push(k==='big'?{z:f.z,x,w:13,L:20,H:3.2,big:true}:k==='mega'?{z:f.z,x,w:18,L:24,H:4.6,big:true,mega:true}:k==='shortcut'?{z:f.z,x,w:f.w||9,L:12,H:.72,shortcut:true}:k==='spring'?{z:f.z,x,w:f.w||4.5,L:5,H:.55,spring:true}:k==='nat'?{z:f.z,x,w:12,L:14,H:1.45,natural:true}:{z:f.z,x,w:CFG.kickW,L:CFG.kickL,H:CFG.kickH});if(f.w&&k!=='shortcut')s.kickers[s.kickers.length-1].w=f.w;if(f.H)s.kickers[s.kickers.length-1].H=f.H}
     else if(f.t==='rail')addRail(f.z,f.L,X(f.z,at),{follow:true,road:f.road,hid:f.hid,off:f.at||0});
     else if(f.t==='log')s.obstacles.push({type:'log',z:f.z,x0:X(f.z,f.a),x1:X(f.z,f.b)});
-    else if(f.t==='line'){for(let k=0;k<f.n;k++){const z=f.z+k*8.5,a2=featAt(f,z);s.items.push({z,x:X(z,a2)+f.amp*Math.sin(k*.9),h:f.h||0,gold:!!f.gold&&k%Math.max(1,Math.floor(f.n/f.gold))===0})}}
+    else if(f.t==='line'){for(let k=0;k<f.n;k++){const z=f.z+k*(f.sp||8.5),a2=featAt(f,z),ix=X(z,a2)+(f.amp||0)*Math.sin(k*(f.fq||.9)+(f.ph||0));s.items.push({z,x:ix,h:f.h==='s'?raceSurfH(z,ix)+.3:(f.h||0),gold:!!f.gold&&k%Math.max(1,Math.floor(f.n/f.gold))===0})}}
     else if(f.t==='box'){const rr=raceRoads(f.z),xs=[];for(const r of rr){const n=rr.length>1?4:(f.n||6);for(let k=0;k<n;k++)xs.push(X(f.z,r.o+(k-(n-1)/2)*r.w*1.5/(n-1)))}s.boxes.push({z:f.z,xs,got:xs.map(()=>false)})}}
   s.kickers.sort((a,b)=>a.z-b.z);R.kickList=s.kickers.slice();R.railList=s.rails.slice();R.logList=s.obstacles.slice();
   const me=RACE.racers.get(RACE.myId),slot=me?me.slot:0,gx=[-7.5,-2.5,2.5,7.5][slot%4];
@@ -6440,7 +6544,7 @@ function raceCatchup(){const s=game;let lead=s.z;for(const r of RACE.racers.valu
 function rubberOf(r,gap){const B=RTUNE.rubber,n=RACE.racers.size,rk=Math.max(1,RACE.order.indexOf(r)+1),b=RSH.rankBucket(rk,n),k=clamp((gap-B.gap[0])/(B.gap[1]-B.gap[0]),0,1);return{acc:B.acc[b]*k,cap:B.cap[b]*k}}
 function raceBoost(kind,mul){raceBoostFx(kind,kind==='broc'||kind==='start'||(mul||1)>1.2);const s=game,[t,cap,a]=RTUNE.boost[kind],m=mul||1;s.boostT=Math.max(s.boostT,t*m);s.boostCap=Math.max(s.boostT>0?s.boostCap:0,cap*Math.min(1,.5+.5*m));s.boostA=Math.max(s.boostT>0?s.boostA:0,a*m);s.capK=Math.max(s.capK,1+s.boostCap*.6)}
 function raceSteer(st){const s=game;if(RACE.phase==='count')return 0;if(s.spinT>0||s.slideT>0)return 0;if(s.wobT>0)st*=.35;if(s.revT>0&&!s.grindR)st=-st;if(s.ball>0)st*=.5;return st}
-function raceAccel(h){const s=game;let a=0;if(s.boostT>0&&!s.air)a+=s.boostA*Math.min(1,s.boostT/.3+.25);if(s.ball>0)a+=16;
+function raceAccel(h){const s=game;let a=0;if(s.boostT>0&&!s.air)a+=s.boostA*Math.min(1,s.boostT/.3+.25);if(s.ball>0){a+=34;const c0=pisteCX(s.z);let rr=null,rd=1e9;for(const r of raceRoads(s.z)){const d=Math.abs(s.x-c0-r.o);if(d<rd){rd=d;rr=r}}const cx=c0+rr.o;if(Math.abs(s.steer)<.2)s.x=lerp(s.x,cx,1-Math.exp(-h*2.6));s.heading*=Math.exp(-h*3.2)}
   if(s.rbA>0&&!s.air)a+=s.rbA;if(s.cloudT>0){const tv=CFG.maxSpeed*RTUNE.cloud.k;if(s.v>tv)a-=(s.v-tv)*1.6}if(s.spinT>0)a-=s.v*1.1;if(s.slideT>0){a-=1.5;s.heading+=Math.sin(s.time*7)*.6*h}
   if(s.boostT>0&&s.scr&&Math.random()<.5)s.sparks.push({x:s.scr.x+rand(-30,30)*s.scr.s,y:s.scr.y+rand(-6,4),vx:rand(-60,60),vy:rand(30,100),life:.3,col:RACE._bcol||'#ffcf5a'});
   return a}
@@ -6452,10 +6556,12 @@ function raceFall(){const s=game;if(s.fallT>0)return;s.fallT=1.5;s.fallZ=s.z;s.f
 function raceRespawn(){const s=game;let z=s.fallZ,x=raceSafeX(z,s.fallX);for(let k=1;x==null&&k<40;k++){z=s.fallZ+k*4;x=raceSafeX(z,s.fallX)}if(x==null){x=pisteCX(z);}
   s.z=z;s.x=x;s.py=groundY(z,x);s.air=false;s.v=Math.max(12,s.v*.42);s.vd=s.v;s.vy=-slopeAt(z,x)*s.v;s.heading=0;s.edge=0;s.edgeVel=0;s.hitTime=-1;s.invT=1.2;s.lastTreeSeg=Math.floor(z/SEG);s.flips=[];s.flip=0;s.flipTarget=0;s.airSpin=0;s.spinVel=0;s.grabbing=false;s.grab=0;s.grindR=null;s.fallT=0;s.airTricks=[];popup('다시 출발!','#d8f6ff')}
 // 충돌·수집 (physicsStep 안)
-function racePhysics(prevZ,hAbove,h){const s=game,R=RACE.R;if(s.air&&s.py<baseY(s.z)-2.2&&raceDrop(s.z,s.x)){raceFall();return true}
-  s.voidT=(s.air&&!s.pipeAir&&raceDrop(s.z,s.x)>0&&!raceInGap(s.z))?(s.voidT||0)+h:0;if(s.voidT>RTUNE.voidFall*raceDiff().vf){s.voidT=0;raceFall();return true}   /* 길 옆 허공에 갇히지 않게 */
+function racePhysics(prevZ,hAbove,h){const s=game,R=RACE.R;
+  if(s.ball>0&&raceDrop(s.z,s.x)>0){const by=baseY(s.z)+.2;if(s.py<by){s.py=by;s.vy=Math.max(s.vy,-baseSlope(s.z)*s.vd)}s.voidT=0}
+  else{if(s.air&&s.py<baseY(s.z)-2.2&&raceDrop(s.z,s.x)){raceFall();return true}
+  s.voidT=(s.air&&!s.pipeAir&&raceDrop(s.z,s.x)>0&&!raceInGap(s.z))?(s.voidT||0)+h:0;if(s.voidT>RTUNE.voidFall*raceDiff().vf){s.voidT=0;raceFall();return true}}   /* 길 옆 허공에 갇히지 않게 */
   // 고지대 숏컷 올라탐 알림
-  const lg=raceLedgeAt(s.z,s.x,s.py);if(lg&&!s.air&&s.onLedge!==lg){s.onLedge=lg;popup(lg.bridge?'🌉 고가도로!':'⭐ 고지대 숏컷 진입!','#ffe066');sfx('cp')}else if(!lg&&s.onLedge)s.onLedge=null;
+  const lg=raceLedgeAt(s.z,s.x,s.py);if(lg&&!s.air&&s.onLedge!==lg){s.onLedge=lg;popup(lg.bridge?'🌉 고가도로 진입! 떨어지면 아랫길':'⭐ 고지대 숏컷 진입!','#ffe066');sfx('cp')}else if(!lg&&s.onLedge){if(s.onLedge.bridge&&s.z<s.onLedge.z1-15)popup('⬇ 아래 일반 도로로 복귀!','#cfe8ff');s.onLedge=null}
   if(!lg){const w=raceLedgeWall(s.z,s.x,s.py,prevZ,s._lpx);if(w){s.x=w.x;if(Math.sign(Math.sin(s.heading))===-w.dir){s.heading*=.2;s.edge*=.3}
     if(w.front){if(s.ball>0){}else{s.v=Math.max(10,s.v*.55);s.vd=s.v;raceSfx('bump');popup('쿵! 고지대 벽 — 램프 끝에서 점프해야 올라가요','#ffd6d6')}}else s.v*=.994}}
   s._lpx=s.x;raceWallPhys(s,h);bridgeRail(s,false);
@@ -6493,7 +6599,7 @@ function raceUseItem(){const s=game;if(RACE.phase!=='run'||!RACE.item||s.finishe
 function applyUse(from,ev){const s=game,mine=from===RACE.myId,r=RACE.racers.get(from),nm=r?r.name:'누군가',k=ev.k;
   if(k==='broc'){if(mine){raceBoost('broc');popup('🥦 브로콜리 부스트!','#c6f5a8')}else if(r&&r.bot)botBoost(r,'broc')}
   else if(k==='wall'){if(mine){s.shieldT=RTUNE.shield;popup('🛡 눈 방벽!','#cfe8ff')}else if(r)r.shieldT=RTUNE.shield}
-  else if(k==='ball'){if(mine){s.ball=RTUNE.ball;s.invT=RTUNE.ball;s.ballHit=new Set();popup('☃️ 거대 눈덩이!!','#ffffff','sys');buzz([30,30,30])}else if(r){r.ballT=RTUNE.ball;popup('☃️ '+nm+' 거대 눈덩이!','#e8f4ff','sys')}}
+  else if(k==='ball'){if(mine){s.ball=RTUNE.ball;s.invT=RTUNE.ball;s.ballHit=new Set();s.v=Math.max(s.v,CFG.maxSpeed*1.32);raceBoostFx('ball',true);popup('☃️ 거대 눈덩이 돌진!! (무적)','#ffffff','sys');buzz([40,30,50])}else if(r){r.ballT=RTUNE.ball;if(r.bot)r.v=Math.max(r.v,(RACE.R?RACE.R.C.maxSpeed:46)*1.35);popup('☃️ '+nm+' 거대 눈덩이 돌진!','#e8f4ff','sys')}}
   else if(k==='ghost'){RACE.projs.push({from,tg:ev.tg,z:ev.z+2,x:ev.x,y:1,v:Math.max(ev.v||20,18)+RTUNE.ghost.v0,t:0});if(!mine&&ev.tg===RACE.myId)popup('👻 유령보드가 날 노려요! 점프!','#e8d8ff','sys');else if(mine)popup('👻 유령보드 발사!','#e8d8ff')}
   else if(k==='ice'){RACE.puddles.push({owner:from,z:ev.z-4,x:ev.x,t:0});if(mine)popup('🧊 얼음 웅덩이 설치','#cfe8ff')}
   else if(k==='cloud'){RACE.projs.push({k:'cloud',from,tg:ev.tg,z:ev.z+3,x:ev.x,y:6,v:Math.max(ev.v||20,20)+RTUNE.cloud.v*.4,t:0});const T=ev.tg&&RACE.racers.get(ev.tg);
@@ -6565,7 +6671,7 @@ function botTargetX(b,z){b._preJ=false;const R=RACE.R,c=pisteCX(z),hw=raceHW(z);
   for(let i=0;i<R.gaps.length;i++){const G=R.gaps[i];if(G.land&&b.z>=G.z0-9&&b.z<=G.z1+G.land.L&&Math.abs(b.x-(c+roadOff(G.road,z)))<40&&(b.air||(b.z>=G.z1&&Math.abs(b.x-(c+roadOff(G.road,z)+G.land.at))<G.land.w+1.5)||R.kickList.some(k=>k.z<G.z0&&k.z>G.z0-40&&Math.abs(k.x-b.x)<k.w/2+1.5)))return b._preJ=b.z<G.z0,c+roadOff(G.road,z)+G.land.at}
   {const rx=botRingX(b,z);if(rx!=null)return rx}
   // 고지대 숏컷 진입 시도 중인 봇은 램프와 고지대 중심을 따름
-  for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(!lg.bridge&&b.ledgeTry[i]&&z>lg.z0-65&&z<lg.z1-8){const sp=R.kickList.find(k=>k.spring&&k.z>lg.z0-60&&k.z<lg.z0);if(sp&&b.z<sp.z+sp.L)return sp.x;return c+roadOff(lg.road,z)+(lg.at||0)}}
+  for(let i=0;i<R.ledges.length;i++){const lg=R.ledges[i];if(b.ledgeTry[i]&&z>lg.z0-55&&z<lg.z1-6){if(!lg.bridge){const sp=R.kickList.find(k=>k.spring&&k.z>lg.z0-60&&k.z<lg.z0);if(sp&&b.z<sp.z+sp.L)return sp.x}return c+ledgeOff(lg,clamp(z,lg.z0,lg.z1))}}
   const F=forkAt(z);if(F){const ri=b.fork[F.idx],r=raceRoads(z)[ri];t=r.o+clamp(b.pref*r.w*.6+Math.sin(z*.012+b.ph)*2,-r.w+2.5,r.w-2.5);
     const k=R.kickList.find(k=>k.z>b.z-2&&k.z<b.z+90&&Math.abs(k.x-(c+r.o))<r.w);if(k&&R.gaps.some(G=>G.z0>k.z&&G.z0<k.z+k.L+40))t=k.x-c;
     let x=c+t;if(treeNear(z,x,1.8)){for(const o of [2.5,-2.5,5,-5])if(!treeNear(z,x+o,1.8)){x+=o;break}}return x}
@@ -6586,11 +6692,13 @@ function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   for(const k of ['boostT','spinT','revT','slideT','wobT','shieldT','ballT','hit','cloudT'])if(b[k]>0)b[k]=Math.max(0,b[k]-dt);
   if(RACE.phase==='count'){b.py=baseY(b.z);botSync(b,dt);return}
   if(b.fallT>0){b.fallT-=dt;b.vy-=CFG.g*dt;b.py+=b.vy*dt;if(b.fallT<=0){let z=b.z,x=raceSafeX(z,b.x);for(let k=1;x==null&&k<40;k++){z=b.z+k*4;x=raceSafeX(z,b.x)}b.z=z;b.x=x==null?pisteCX(z):x;b.py=botGround(b.z,b.x,baseY(b.z));b.air=false;b.v=Math.max(12,b.v*.42);b.vy=0;b.spin=0;b.spinTgt=0}botSync(b,dt);return}
-  b.voidT=(b.air&&raceDrop(b.z,b.x)>0&&!raceInGap(b.z))?(b.voidT||0)+dt:0;
-  if((b.air&&b.py<baseY(b.z)-2.2&&raceDrop(b.z,b.x))||b.voidT>RTUNE.voidFall*raceDiff().vf){b.voidT=0;b.fallT=1.5;b.boostT=0;b.ballT=0;botSync(b,dt);return}
+  if(b.ballT>0&&raceDrop(b.z,b.x)>0){const by=baseY(b.z)+.2;if(b.py<by){b.py=by;b.vy=Math.max(b.vy,-baseSlope(b.z)*b.v)}b.voidT=0}
+  else{b.voidT=(b.air&&raceDrop(b.z,b.x)>0&&!raceInGap(b.z))?(b.voidT||0)+dt:0;
+  if((b.air&&b.py<baseY(b.z)-2.2&&raceDrop(b.z,b.x))||b.voidT>RTUNE.voidFall*raceDiff().vf){b.voidT=0;b.fallT=1.5;b.boostT=0;b.ballT=0;botSync(b,dt);return}}
   const maxV=R.C.maxSpeed*raceDiff().bot*(CHARS[b.char]?1+(CHARS[b.char].maxV-1)*RTUNE.carStat:1);
   if(b.fin){b.v=Math.max(0,b.v-8*dt)}
   else if(b.spinT>0){b.v*=Math.exp(-dt*1.4)}
+  else if(b.ballT>0){const tgt=R.C.maxSpeed*RTUNE.ballK;b.capK=Math.max(b.capK,RTUNE.ballK);b.v+=clamp(tgt-b.v,-10*dt,32*dt)}
   else{b.capK=Math.max(botCap(b),b.capK-.22*dt);const tgt=maxV*b.skill*b.capK*(b.revT>0?.93:1)*(b.cloudT>0?RTUNE.cloud.k:1)*(surfAt(b.z,b.x)===2?.8:1);b.v+=clamp(tgt-b.v,-10*dt,(b.air?0:(b.boostT>0?11:6.5)+(b.rbA||0))*dt)}
   b.z+=b.v*Math.cos(b.heading)*dt;
   // 조향 타겟은 0.08초마다 갱신 (프레임당 봇 3명×treeNear 중복 제거)
@@ -6714,7 +6822,7 @@ function buildMiniMap(w,h){const R=RACE.R,c=mkCanvas(w*2,h*2),g=c.getContext('2d
     const maxR=Math.max(...R.F.filter(f=>f.t==='fork').map(f=>f.roads.length),1);
     for(let ri=0;ri<maxR;ri++){g.beginPath();let st=false;for(let z=0;z<=L;z+=20){const rr=raceRoads(z),q=rr[Math.min(ri,rr.length-1)],x=sx(z,q.o),y=sy(z);g.lineWidth=Math.max(2.5,q.w*xs*1.6)+(pass?0:3);if(!st){g.moveTo(x,y);st=true}else g.lineTo(x,y)}g.stroke()}}
   // 고지대 숏컷 (금색 점선) & 동굴 (보라 굵은 선)
-  g.setLineDash([3,3]);g.strokeStyle='#ffb833';g.lineWidth=2.5;for(const lg of R.ledges){g.beginPath();for(let z=lg.z0;z<=lg.z1;z+=20){const x=sx(z,roadOff(lg.road,z)+(lg.at||0)),y=sy(z);z===lg.z0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}g.setLineDash([]);
+  g.setLineDash([3,3]);g.strokeStyle='#ffb833';g.lineWidth=2.5;for(const lg of R.ledges){g.beginPath();for(let z=lg.z0;z<=lg.z1;z+=20){const x=sx(z,ledgeOff(lg,z)),y=sy(z);z===lg.z0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}g.setLineDash([]);
   g.strokeStyle='rgba(70,56,110,.65)';g.lineWidth=6;for(const cv of R.caves){g.beginPath();g.moveTo(sx(cv.z0,roadOff(cv.road,cv.z0)),sy(cv.z0));g.lineTo(sx(cv.z1,roadOff(cv.road,cv.z1)),sy(cv.z1));g.stroke()}
   g.fillStyle='#2c4258';for(const G of R.gaps){const y0=sy(G.z1),y1=sy(G.z0),rr=raceRoads(G.z0),off=G.road!=null?rr[Math.min(G.road,rr.length-1)].o:0;g.fillRect(sx(G.z0,off+Math.max(G.a,-40))-1,y0,Math.max(4,(Math.min(G.b,40)-Math.max(G.a,-40))*xs)+2,Math.max(2,y1-y0))}
   g.fillStyle='#ffcf5a';for(const f of R.F)if(f.t==='box'){const y=sy(f.z);g.fillRect(w/2-10,y-1,20,2)}
@@ -6812,8 +6920,10 @@ const RACE_ITEM_SPR=(()=>{const OL='#3b2117';
 function drawThreatAlert(){const s=game;RACE._thrOn=0;if(RACE.phase!=='run'||s.finished)return;let best=null;
   for(const p of RACE.projs){if(p.done||p.k==='cloud'||p.tg!==RACE.myId)continue;const d=s.z-p.z;if(d<-3||d>240)continue;
     const tti=Math.max(0,d)/Math.max(6,(p.v||40)-s.v);if(!best||tti<best.tti)best={k:'ghost',d,tti,x:p.x}}
-  for(const r of RACE.racers.values()){if(r.id===RACE.myId||!(r.ball||r.ballT>0))continue;const d=s.z-r.z;if(d<-3||d>180)continue;const dx=r.x-s.x;if(Math.abs(dx)>10)continue;
-    const tti=Math.max(0,d)/Math.max(6,(r.v||60)-s.v);if(!best||tti<best.tti)best={k:'ball',d,tti,x:r.x}}
+  for(const r of RACE.racers.values()){if(r.id===RACE.myId||!(r.ball||r.ballT>0))continue;const d=s.z-r.z;if(d<-4||d>160)continue;const dx=r.x-s.x;if(Math.abs(dx)>14)continue;
+    const rv=r.bot?r.v:(r.g?r.g.v:65),relV=rv-s.v;if(relV<3)continue;
+    const tti=Math.max(0,d)/relV;if(tti>4.5)continue;
+    if(!best||tti<best.tti)best={k:'ball',d,tti,x:r.x}}
   if(!best)return;RACE._thrOn=1;
   const t=s.time,u=clamp(1-best.tti/3.2,0,1),k=HUD.k,pulse=.5+.5*Math.sin(t*(8+u*14));
   if(s.shieldT>0&&best.k==='ghost'){}else if(t>=(RACE._beepAt||0)){raceSfx('warn');RACE._beepAt=t+lerp(.75,.13,u)}
@@ -6836,7 +6946,7 @@ function drawThreatAlert(){const s=game;RACE._thrOn=0;if(RACE.phase!=='run'||s.f
   ctx.restore();ctx.textAlign='left'}
 function drawRearWarn(){const s=game;if(RACE.phase!=='run'||s.finished)return;const items=[];
   for(const p of RACE.projs)if(p.tg===RACE.myId&&p.z<s.z+2)items.push({k:p.k==='cloud'?'cloud':'ghost',d:Math.max(0,s.z-p.z),danger:p.k==='cloud'||s.z-p.z<45});
-  for(const r of RACE.racers.values()){if(r.id===RACE.myId)continue;const d=s.z-r.z;if(d<0||d>140)continue;if(r.ball||r.ballT>0)items.push({k:'ball',d,danger:Math.abs(r.x-s.x)<6});else if(d<18)items.push({d,r})}
+  for(const r of RACE.racers.values()){if(r.id===RACE.myId)continue;const d=s.z-r.z;if(d<0||d>140)continue;if(r.ball||r.ballT>0){const dx=Math.abs(r.x-s.x),rv=r.bot?r.v:(r.g?r.g.v:65),relV=rv-s.v;if(relV>=3&&d/relV<=4.5&&dx<=14)items.push({k:'ball',d,danger:dx<6})}else if(d<18)items.push({d,r})}
   if(!items.length)return;const k=HUD.k,wB=Math.min(300*k,W*.5),x0=W/2-wB/2,y0=H-HUD.b-32*k,t=s.time,danger=items.some(i=>i.danger);
   if(danger&&!RACE._warnS&&!RACE._thrOn){RACE._warnS=1;raceSfx('warn')}else if(!danger)RACE._warnS=0;
   ctx.save();ctx.globalAlpha=.92;ctx.fillStyle=danger&&Math.sin(t*14)>0?'rgba(224,86,106,.9)':'rgba(34,49,59,.72)';ctx.strokeStyle='#fff';ctx.lineWidth=2.5;
@@ -7110,106 +7220,138 @@ function drawStarThwomp(th,a){
 const RB_COL=(()=>{const o=[];for(let i=0;i<24;i++){const h=i/24*300/60,c=.95*(1-Math.abs(2*.64-1)),x=c*(1-Math.abs(h%2-1)),m=.64-c/2;let r=0,g=0,b=0;
   if(h<1){r=c;g=x}else if(h<2){r=x;g=c}else if(h<3){g=c;b=x}else if(h<4){g=x;b=c}else{r=x;b=c}o.push([Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)])}return o})();
 const RB_PA=[],RB_PB=[];
+// 뒤집힌(화면상 위로 꺾인) 조각을 건너뛰어도 되는가: 파이프·뱅크가 아니고, 카메라와 그 조각 사이에 우주 점프 구멍이 없으면 앞 조각이 덮으므로 안 보임
+function rbFlatSkip(za,zb){if(raceProfAt(za)||raceProfAt(zb))return false;const G=RACE.R.gaps;for(let i=0;i<G.length;i++)if(G[i].z0>cam.z-2&&G[i].z0<zb+2)return false;return true}
 function raceDrawRainbow(a,b,fog,A,B,jd){
   const R=RACE.R,za=a.z,zb=b.z;
   const CUT=[];for(let i=0;i<R.gaps.length;i++){const G=R.gaps[i];if(za>=G.z0-.3&&zb<=G.z1+.3){if(G.a<=-30&&G.b>=30)return;const o=roadOff(G.road,za);CUT.push([o+G.a,o+G.b])}}
   const p0=raceProfAt(za),pa=p0?{bk:p0.bk,pk:p0.pk}:null,p1=raceProfAt(zb),pb=p1?{bk:p1.bk,pk:p1.pk}:null;
   const ca=pisteCX(za),cb=pisteCX(zb),ya=baseY(za),yb=baseY(zb),t=game.time;
-  const wave=Math.max(0,Math.sin(za*.055-t*5.4)),sheen=wave*wave,tileAlt=(Math.floor(za/6)&1)===0;
-  const gd0=raceGuardAt(za),ag=isAntiGravZ(za),fa=1-fog,fr=(za-cam.z)/VIEW_DIST,ga=1-smooth(.64,.98,fr);
+  const wave=Math.max(0,Math.sin(za*.045-t*4.6)),sheen=wave*wave;
+  const gd0=raceGuardAt(za),ag=isAntiGravZ(za),fa=1-fog,fr=(za-cam.z)/VIEW_DIST,ga=1-smooth(.70,.99,fr);
   if(ga<=.01)return;
 
   const SA=rbCut(rbSpans(A),CUT),SB=rbCut(rbSpans(B),CUT),PR=rbPairs(SA,SB);
   if(!SA.length||!SB.length)return;
 
+  // 고정 7색 무지개 스펙트럼 (가로 폭 전체에 균일하고 매끄럽게 배치 — 세그먼트마다 색 간격이 절대 깨지지 않음!)
+  const stops=[
+    [0.00,'255,78,118'],   // 빨강-코랄
+    [0.17,'255,154,66'],   // 주황
+    [0.34,'255,228,84'],   // 노랑
+    [0.50,'94,238,148'],   // 민트-초록
+    [0.67,'82,216,255'],   // 시안-하늘
+    [0.83,'126,140,255'],  // 인디고-블루
+    [1.00,'214,112,255']   // 바이올렛-퍼플
+  ];
+
+  ctx.save();
   for(let q=0;q<PR.length;q++){
     const [sa,sb]=PR[q],ra={o:(sa[0]+sa[1])/2,w:(sa[1]-sa[0])/2},rb={o:(sb[0]+sb[1])/2,w:(sb[1]-sb[0])/2},ri=sa[2]!=null?sa[2]:-1;
     const gd=gd0&&(A.length<2||(gd0.road==null?true:gd0.road===ri));
-    const N=(pa||pb)?(jd<45?14:jd<100?8:5):(jd<45?10:jd<100?7:4);
+    // 기하학 곡면 분할 수 (N이 바뀌어도 그라데이션 색 간격은 100% 동일!)
+    const N=(pa||pb)?(jd<55?14:jd<120?8:5):7;
     for(let i=0;i<=N;i++){
       const f=i/N,ua=-ra.w+2*ra.w*f,ub=-rb.w+2*rb.w*f;
-      RB_PA[i]=proj(ca+ra.o+ua,ya+(pa&&A.length<2?profH(pa,ua,ra.w):0),za);
-      RB_PB[i]=proj(cb+rb.o+ub,yb+(pb&&B.length<2?profH(pb,ub,rb.w):0),zb);
-      if(!RB_PA[i]||!RB_PB[i]){ctx.globalAlpha=1;ctx.lineCap='butt';return}
+      RB_PA[i]=projSafe(ca+ra.o+ua,ya+(pa&&A.length<2?profH(pa,ua,ra.w):0),za);
+      RB_PB[i]=projSafe(cb+rb.o+ub,yb+(pb&&B.length<2?profH(pb,ub,rb.w):0),zb);
     }
+    // 세그먼트가 완전히 화면 뒤집힘(뒷면)이면 스킵 (단, 파이프/뱅크는 가장자리가 올라가므로 전체 bbox 기준)
+    const minAy=Math.min(RB_PA[0].y,RB_PA[Math.floor(N/2)].y,RB_PA[N].y);
+    const maxBy=Math.max(RB_PB[0].y,RB_PB[Math.floor(N/2)].y,RB_PB[N].y);
+    if(minAy<-H*2&&maxBy<-H*2)continue;
 
-    // 1) 반투명 아메시스트-유리 도로 두께(아래쪽)
-    const th=s=>Math.max(2,1.25*s);
-    ctx.globalAlpha=ga*.52;
-    ctx.fillStyle=ag>.2?'rgba(90,220,255,.55)':'rgba(98,54,186,.62)';
+    // 1) 반투명 아메시스트-유리 도로 옆면 두께 (공중에 떠 있는 유리 리본 입체감)
+    const th=s=>Math.max(2,1.15*s);
+    ctx.globalAlpha=ga*.34;
+    ctx.fillStyle=ag>.2?'#42c8ff':'#6838c8';
     for(const e of [0,N]){
       const A0=RB_PA[e],B0=RB_PB[e];
       ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.lineTo(B0.x,B0.y+th(B0.s));ctx.lineTo(A0.x,A0.y+th(A0.s));ctx.closePath();ctx.fill();
     }
 
-    // 2) 반투명 무지개 유리 스펙트럼 띠 (배경 우주 별빛이 은은하게 비치는 alpha 0.56~0.72!)
-    const baseAl=ga*(.58+.10*sheen+(tileAlt?.05:0)),litS=Math.round(62+14*sheen+(tileAlt?4:0));ctx.globalAlpha=baseAl;
-    for(let i=0;i<N;i++){
-      const f=(i+.5)/N;
-      const hue=((f*310+za*.65-t*28)%360+360)%360;
-      const a0=RB_PA[i],a1=RB_PA[i+1],b0=RB_PB[i],b1=RB_PB[i+1];
-      ctx.beginPath();ctx.moveTo(a0.x,a0.y+.5);ctx.lineTo(a1.x,a1.y+.5);ctx.lineTo(b1.x,b1.y-.3);ctx.lineTo(b0.x,b0.y-.3);ctx.closePath();
-      ctx.fillStyle=rbHsl(hue,litS);ctx.fill();
+    // 2) 단일 폴리곤 + 7색 반투명 유리 리니어 그라데이션! (우주 별빛·행성이 비치는 진짜 반투명 무지개!)
+    //    세로 틈 0, 가로 이중 합성 얼룩 0, 전 구간 색 간격 100% 일정!
+    const al=ga*(.42+.11*sheen);
+    const gx0=(RB_PA[0].x+RB_PB[0].x)*.5,gy0=(RB_PA[0].y+RB_PB[0].y)*.5;
+    const gx1=(RB_PA[N].x+RB_PB[N].x)*.5,gy1=(RB_PA[N].y+RB_PB[N].y)*.5;
+    const gr=ctx.createLinearGradient(gx0,gy0,gx1,gy1);
+    for(let k=0;k<stops.length;k++){
+      gr.addColorStop(stops[k][0],`rgba(${stops[k][1]},${al.toFixed(3)})`);
+    }
+    ctx.globalAlpha=1;
+    ctx.beginPath();
+    ctx.moveTo(RB_PA[0].x,RB_PA[0].y+.45);
+    for(let i=1;i<=N;i++)ctx.lineTo(RB_PA[i].x,RB_PA[i].y+.45);
+    for(let i=N;i>=0;i--)ctx.lineTo(RB_PB[i].x,RB_PB[i].y-.15);
+    ctx.closePath();
+    ctx.fillStyle=gr;ctx.fill();
+
+    // 2-b) 유리 표면 쉬머 광택 웨이브 (반짝이며 앞으로 흐르는 프리즘 빛결)
+    if(sheen>.25&&jd<110){
+      ctx.fillStyle=`rgba(255,255,255,${(ga*sheen*.18).toFixed(3)})`;
+      ctx.fill();
     }
 
-    // 3) 유리 프리즘 크리스탈 타일 그리드 (가로 광택선 + 세로 레인 구분선)
-    if(jd<95&&fa>.12){
-      ctx.globalAlpha=ga*fa*(.22+.26*sheen);
-      ctx.strokeStyle='#ffffff';
-      // 가로 크리스탈 타일 이음매 (6m마다)
-      if((Math.floor(za/2)%3)===0){
-        ctx.lineWidth=Math.max(.8,RB_PA[0].s*.09);
+    // 3) 크리스탈 타일 그리드 (일정한 7색 경계선 + 8m 간격 가로 유리 이음매)
+    if(jd<105&&fa>.1){
+      // 가로 유리 타일 선 (8m마다)
+      if((Math.floor(za/2)%4)===0){
+        ctx.strokeStyle=`rgba(255,255,255,${(ga*fa*(.28+.22*sheen)).toFixed(3)})`;
+        ctx.lineWidth=Math.max(.8,RB_PA[0].s*.085);
         ctx.beginPath();ctx.moveTo(RB_PA[0].x,RB_PA[0].y);
         for(let i=1;i<=N;i++)ctx.lineTo(RB_PA[i].x,RB_PA[i].y);
         ctx.stroke();
       }
-      // 세로 유리 스펙트럼 구분선
-      if(jd<55){
-        ctx.globalAlpha=ga*fa*.18;
-        ctx.lineWidth=Math.max(.6,RB_PA[0].s*.05);
+      // 세로 유리 스펙트럼 결선 (항상 고정 7등분!)
+      if(jd<65){
+        ctx.strokeStyle=`rgba(255,255,255,${(ga*fa*.20).toFixed(3)})`;
+        ctx.lineWidth=Math.max(.6,RB_PA[0].s*.045);
         ctx.beginPath();
-        for(let i=1;i<N;i++){ctx.moveTo(RB_PA[i].x,RB_PA[i].y);ctx.lineTo(RB_PB[i].x,RB_PB[i].y)}
+        for(let k=1;k<7;k++){
+          const fi=k/7*N,i0=Math.min(N-1,Math.floor(fi)),fr2=fi-i0;
+          const ax=lerp(RB_PA[i0].x,RB_PA[i0+1].x,fr2),ay=lerp(RB_PA[i0].y,RB_PA[i0+1].y,fr2);
+          const bx=lerp(RB_PB[i0].x,RB_PB[i0+1].x,fr2),by=lerp(RB_PB[i0].y,RB_PB[i0+1].y,fr2);
+          ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
+        }
         ctx.stroke();
       }
     }
 
     // 4) 반중력 구역 전용 도로 위 시안-라벤더 에너지 셰브론
-    if(ag>.25&&jd<75&&((Math.floor(za/2)%4)===0)){
-      const m=Math.floor(N/2),lI=Math.max(0,m-2),rI=Math.min(N,m+2);
-      ctx.globalAlpha=ga*fa*ag*.52;
-      ctx.strokeStyle='#9ef4ff';ctx.lineWidth=Math.max(1.2,RB_PA[m].s*.12);
+    if(ag>.25&&jd<80&&((Math.floor(za/2)%4)===0)){
+      const m=Math.floor(N/2),lI=Math.max(0,Math.floor(N*.28)),rI=Math.min(N,Math.ceil(N*.72));
+      ctx.strokeStyle=`rgba(158,244,255,${(ga*fa*ag*.58).toFixed(3)})`;
+      ctx.lineWidth=Math.max(1.3,RB_PA[m].s*.13);
       ctx.beginPath();ctx.moveTo(RB_PA[lI].x,RB_PA[lI].y);ctx.lineTo(RB_PB[m].x,RB_PB[m].y);ctx.lineTo(RB_PA[rI].x,RB_PA[rI].y);ctx.stroke();
     }
 
-    // 5) 양쪽 네온 에지 레일 + 가드레일 유리 펜스 + 별빛 림
+    // 5) 양쪽 네온 에지 레일 + 가드레일 유리 펜스
     if(fa>.05){
-      ctx.globalAlpha=ga;ctx.lineCap='round';
+      ctx.lineCap='round';
       for(const e of [0,N]){
         const A0=RB_PA[e],B0=RB_PB[e];
         if(gd){
           const uA=e?ra.w:-ra.w,uB=e?rb.w:-rb.w;
-          const TA=proj(ca+ra.o+uA,ya+(pa?profH(pa,uA,ra.w):0)+1.05,za),TB=proj(cb+rb.o+uB,yb+(pb?profH(pb,uB,rb.w):0)+1.05,zb);
-          if(TA&&TB){
-            ctx.fillStyle=ag>.2?`rgba(120,248,255,${(.26*fa).toFixed(3)})`:`rgba(205,235,255,${(.18*fa).toFixed(3)})`;
-            ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.lineTo(TB.x,TB.y);ctx.lineTo(TA.x,TA.y);ctx.closePath();ctx.fill();
-            const railCol=ag>.2?((Math.floor(za/6)&1)?'#7ef8ff':'#c49eff'):((Math.floor(za/8)&1)?'#ff8ae0':'#8ef4ff');
-            ctx.strokeStyle=railCol;ctx.lineWidth=Math.max(1.6,TA.s*.18);
-            ctx.beginPath();ctx.moveTo(TA.x,TA.y);ctx.lineTo(TB.x,TB.y);ctx.stroke();
-          }
+          const TA=projSafe(ca+ra.o+uA,ya+(pa?profH(pa,uA,ra.w):0)+1.05,za),TB=projSafe(cb+rb.o+uB,yb+(pb?profH(pb,uB,rb.w):0)+1.05,zb);
+          ctx.fillStyle=ag>.2?`rgba(120,248,255,${(ga*.22*fa).toFixed(3)})`:`rgba(205,235,255,${(ga*.16*fa).toFixed(3)})`;
+          ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.lineTo(TB.x,TB.y);ctx.lineTo(TA.x,TA.y);ctx.closePath();ctx.fill();
+          const railCol=ag>.2?((Math.floor(za/6)&1)?'#7ef8ff':'#c49eff'):((Math.floor(za/8)&1)?'#ff8ae0':'#8ef4ff');
+          ctx.strokeStyle=railCol;ctx.globalAlpha=ga*fa;ctx.lineWidth=Math.max(1.6,TA.s*.17);
+          ctx.beginPath();ctx.moveTo(TA.x,TA.y);ctx.lineTo(TB.x,TB.y);ctx.stroke();
         }
+        ctx.globalAlpha=ga;
+        ctx.strokeStyle=ag>.2?'rgba(126,248,255,.88)':'rgba(255,232,164,.78)';
+        ctx.lineWidth=Math.min(16,Math.max(2.4,A0.s*.28));ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.stroke();
+        ctx.strokeStyle='rgba(255,255,255,.95)';
+        ctx.lineWidth=Math.min(7,Math.max(1.1,A0.s*.12));ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.stroke();
       }
-      // 바깥 황금/시안 네온 림 + 흰색 코어 — 양쪽 가장자리를 한 번에 (선 굵기는 카메라 코앞에서 상한)
-      {const A0=RB_PA[0],B0=RB_PB[0],A1=RB_PA[N],B1=RB_PB[N],edges=()=>{ctx.beginPath();ctx.moveTo(A0.x,A0.y);ctx.lineTo(B0.x,B0.y);ctx.moveTo(A1.x,A1.y);ctx.lineTo(B1.x,B1.y);ctx.stroke()};
-        ctx.strokeStyle=ag>.2?'rgba(126,248,255,.85)':'rgba(255,232,164,.75)';ctx.lineWidth=Math.min(16,Math.max(2.4,A0.s*.30));edges();
-        ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=Math.min(7,Math.max(1.1,A0.s*.13));edges()}
       ctx.lineCap='butt';
     }
   }
-  ctx.globalAlpha=1;
+  ctx.restore();
   raceSurfSeg(a,b,fog);
 }
-// 무지개 띠 색: 색상 2° · 밝기 1% 단위로 문자열을 재사용 (매 프레임 수백 개 문자열 생성 방지)
-const RB_HSL=new Map();function rbHsl(h,l){const k=((h/2)|0)*128+l;let v=RB_HSL.get(k);if(!v){v='hsl('+(((h/2)|0)*2)+',96%,'+l+'%)';RB_HSL.set(k,v)}return v}
 function rbCut(S,C){if(!C.length)return S;let out=S;for(const [a,b] of C){const n=[];for(const v of out){if(b<=v[0]||a>=v[1]){n.push(v);continue}if(a>v[0])n.push([v[0],a,v[2]]);if(b<v[1])n.push([b,v[1],v[2]])}out=n}return out.filter(v=>v[1]-v[0]>.5)}
 function rbSpans(R0){const S=R0.map((r,i)=>[r.o-r.w,r.o+r.w,i]).sort((p,q)=>p[0]-q[0]),out=[];for(const v of S){const L=out[out.length-1];if(L&&v[0]<=L[1]+.3){L[1]=Math.max(L[1],v[1]);L[2]=null}else out.push(v.slice())}return out}
 function rbPairs(SA,SB){if(SA.length===SB.length)return SA.map((v,i)=>[v,SB[i]]);
@@ -7392,13 +7534,8 @@ const RING={r:2.3};
 // 고지대/다리 높이 (다리는 양 끝 경사로)
 function LH(lg,z){if(!lg.bridge)return lg.h;const c=lg.climb||80;return lg.h*smoother((z-lg.z0)/c)*smoother((lg.z1-z)/c)}
 function bridgeH(ri,z){const B=RACE.R&&RACE.R.bridges;if(!B||!B.length)return 0;for(let i=0;i<B.length;i++){const lg=B[i];if(lg.road===ri&&z>=lg.z0&&z<=lg.z1)return LH(lg,z)}return 0}
-// 다리 난간: 다리 갑판 높이에 있으면 다리 밖으로 못 나감 (부딪힌 각도만큼만 감속)
-function bridgeRail(o,isBot){const B=RACE.R.bridges;if(!B||!B.length)return;
-  for(let i=0;i<B.length;i++){const lg=B[i];if(o.z<lg.z0||o.z>lg.z1)continue;const H=LH(lg,o.z);if(H<.9)continue;const b=baseY(o.z);if(o.py<b+H-.75||o.py>b+H+5)continue;
-    const ro=roadOff(lg.road,o.z),lx=pisteCX(o.z)+ro+(lg.at||0),lim=lg.w-.35,u=o.x-lx;if(Math.abs(u)>lg.w+2.5||(u<=lim&&u>=-lim))continue;
-    o.x=lx+Math.sign(u)*lim;if(isBot)continue;
-    const ry=Math.atan((pisteCX(o.z+6)+roadOff(lg.road,o.z+6)-(pisteCX(o.z-2)+roadOff(lg.road,o.z-2)))/8),rel=o.heading-ry;
-    if(Math.sin(rel)*u>0){const hit=Math.abs(rel)>.07;o.heading=ry+rel*.25;if(hit&&(!o._grdT||o.time-o._grdT>.35)){o.v*=1-Math.min(.1,Math.abs(rel)*.3);o._grdT=o.time;raceSfx('bump')}}}}
+// 고가도로는 옆으로 벗어나면 아래 일반 도로로 자연스럽게 떨어져 계속 주행할 수 있음 (투명 벽 제거!)
+function bridgeRail(o,isBot){}
 // 대시 링 통과 판정 (플레이어/봇 공용)
 function raceRingStep(o,prevZ,isBot){const G=RACE.R.rings;if(!G||!G.length)return;
   for(let i=0;i<G.length;i++){const g=G[i];if(!(prevZ<g.z&&o.z>=g.z))continue;const rx=pisteCX(g.z)+featAt(g,g.z),ry=baseY(g.z)+g.h,k=isBot?1.35:1;
@@ -7408,44 +7545,113 @@ function botRingX(b,z){const G=RACE.R.rings;if(!G||!G.length)return null;for(let
 
 // ---------- 그리기 ----------
 const GP_COL={deck:'#d9d0d6',deck2:'#cfc5cc',side:'#b9b3b8',side2:'#8d8690',under:'#6f6672',pillar:'#c9c1c4',pillar2:'#968d94',railA:'#ff5a4e',railB:'#ffffff',rock:[196,118,86],rock2:[150,84,62],rockTop:[236,214,200]};
-function drawBridgePiece(sp,a){const lg=sp.lg,za=sp.za,zb=sp.zb,Ha=LH(lg,za),Hb=LH(lg,zb);if(Ha<.12&&Hb<.12)return;
-  const ba=baseY(za),bb=baseY(zb),xa=pisteCX(za)+roadOff(lg.road,za)+(lg.at||0),xb=pisteCX(zb)+roadOff(lg.road,zb)+(lg.at||0),w=lg.w,T=Math.min(1.1,Math.max(Ha,Hb));
-  const P=(x,y,z)=>proj(x,y,z);
-  const tlA=P(xa-w,ba+Ha,za),trA=P(xa+w,ba+Ha,za),tlB=P(xb-w,bb+Hb,zb),trB=P(xb+w,bb+Hb,zb);if(!tlA||!trA||!tlB||!trB)return;
-  const ulA=P(xa-w,ba+Ha-T,za),urA=P(xa+w,ba+Ha-T,za),ulB=P(xb-w,bb+Hb-T,zb),urB=P(xb+w,bb+Hb-T,zb);if(!ulA||!urA||!ulB||!urB)return;
-  ctx.globalAlpha=a;const quad=(A,B,C,D,f)=>{ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.lineTo(C.x,C.y);ctx.lineTo(D.x,D.y);ctx.closePath();ctx.fillStyle=f;ctx.fill()};
-  // 기둥: 다른 길과 겹치지 않는 곳에만 (교차 지점은 기둥 없는 아치 구간)
-  if(sp.pil!=null&&Hb>2.4){const z=sp.pil,H=LH(lg,z),b=baseY(z),x=pisteCX(z)+roadOff(lg.road,z)+(lg.at||0);
-    for(const sd of [-1,1]){const px=x+sd*(w-1.3),q0=P(px-.75,b,z),q1=P(px+.75,b,z),q2=P(px+.75,b+H-T,z),q3=P(px-.75,b+H-T,z);if(q0&&q1&&q2&&q3){quad(q0,q1,q2,q3,sd*(cam.x-px)>0?GP_COL.pillar2:GP_COL.pillar);ctx.strokeStyle='rgba(59,33,23,.35)';ctx.lineWidth=Math.max(1,q0.s*.05);ctx.stroke()}}}
-  const camAbove=cam.y>Math.min(ba+Ha,bb+Hb)-.05;
-  if(!camAbove)quad(ulA,urA,urB,ulB,GP_COL.under);   // 다리 밑에서 올려다본 바닥면
-  if(cam.x<xa-w)quad(tlA,tlB,ulB,ulA,GP_COL.side);if(cam.x>xa+w)quad(trA,trB,urB,urA,GP_COL.side2);
-  if(sp.front&&cam.z<za){quad(tlA,trA,urA,ulA,GP_COL.side2)}
-  if(camAbove){quad(tlA,trA,trB,tlB,(Math.floor(za/8)&1)?GP_COL.deck:GP_COL.deck2);
-    // 연석(빨강/흰색 줄무늬)
-    if((Math.floor(za/4)&1)===0){const m0=P(xa,ba+Ha,za),m1=P(xb,bb+Hb,zb);if(m0&&m1){ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=Math.max(1,m0.s*.18);ctx.beginPath();ctx.moveTo(m0.x,m0.y);ctx.lineTo(m1.x,m1.y);ctx.stroke()}}
-    const kb=Math.floor(za/4)&1,cw=.55;for(const sd of [-1,1]){const i0=P(xa+sd*(w-cw),ba+Ha,za),i1=P(xb+sd*(w-cw),bb+Hb,zb),o0=sd<0?tlA:trA,o1=sd<0?tlB:trB;if(i0&&i1)quad(o0,i0,i1,o1,kb?GP_COL.railA:GP_COL.railB)}}
-  // 난간 (기둥 + 위 레일)
-  if(camAbove&&(Ha>.9||Hb>.9)){ctx.lineCap='round';for(const sd of [-1,1]){const r0=P(xa+sd*w,ba+Ha+1.05,za),r1=P(xb+sd*w,bb+Hb+1.05,zb),f0=sd<0?tlA:trA;if(!r0||!r1)continue;
-      ctx.strokeStyle='rgba(70,60,70,.85)';ctx.lineWidth=clamp(f0.s*.07,1,6);ctx.beginPath();ctx.moveTo(f0.x,f0.y);ctx.lineTo(r0.x,r0.y);ctx.stroke();
-      ctx.strokeStyle=(Math.floor(za/4)&1)?GP_COL.railA:GP_COL.railB;ctx.lineWidth=clamp(f0.s*.11,1.3,9);ctx.beginPath();ctx.moveTo(r0.x,r0.y);ctx.lineTo(r1.x,r1.y);ctx.stroke()}ctx.lineCap='butt'}
-  ctx.globalAlpha=1}
-// 협곡 암벽: 길 양 끝에서 솟은 붉은 바위벽 + 위쪽 평평한 메사 윗면
-function drawCanyonWallPiece(sp,a){const cw=sp.cw,za=sp.za,zb=sp.zb,ba=baseY(za),bb=baseY(zb),ca=pisteCX(za),cb=pisteCX(zb),wa=raceHW(za)+.25,wb=raceHW(zb)+.25,H=cw.h||11;
-  const fog=clamp((za-cam.z-60)/(520/ENV.fogK),0,.8);ctx.globalAlpha=a;
-  for(const sd of [-1,1]){const x0=ca+sd*wa,x1=cb+sd*wb;if(sd*(cam.x-x0)>0)continue;   // 카메라가 벽 바깥이면 안쪽 면 안 그림
-    const g0=proj(x0,ba,za),g1=proj(x1,bb,zb),t0=proj(x0,ba+H,za),t1=proj(x1,bb+H,zb),o0=proj(x0+sd*9,ba+H,za),o1=proj(x1+sd*9,bb+H,zb);if(!g0||!g1||!t0||!t1)continue;
-    const lit=sd>0,c1=mixC(lit?GP_COL.rock:GP_COL.rock2,C_FOG,fog),c2=mixC(lit?GP_COL.rock2:[112,60,46],C_FOG,fog);
-    const gr=ctx.createLinearGradient(0,Math.min(t0.y,t1.y),0,Math.max(g0.y,g1.y));gr.addColorStop(0,c1);gr.addColorStop(1,c2);
-    ctx.beginPath();ctx.moveTo(g0.x,g0.y);ctx.lineTo(g1.x,g1.y);ctx.lineTo(t1.x,t1.y);ctx.lineTo(t0.x,t0.y);ctx.closePath();ctx.fillStyle=gr;ctx.fill();
-    // 지층 줄무늬
-    if(g0.s>.35){ctx.strokeStyle='rgba(90,44,30,'+(.35*(1-fog)).toFixed(3)+')';ctx.lineWidth=Math.max(1,g0.s*.08);ctx.beginPath();
-      for(const f of [.28,.55,.8]){const p0=proj(x0,ba+H*f+(sp.k&1?.4:0),za),p1=proj(x1,bb+H*f+(sp.k&1?0:.4),zb);if(p0&&p1){ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y)}}ctx.stroke()}
-    // 메사 윗면 (+눈 덮인 가장자리)
-    if(o0&&o1){ctx.beginPath();ctx.moveTo(t0.x,t0.y);ctx.lineTo(t1.x,t1.y);ctx.lineTo(o1.x,o1.y);ctx.lineTo(o0.x,o0.y);ctx.closePath();ctx.fillStyle=mixC(GP_COL.rockTop,C_FOG,fog);ctx.fill()}
-    ctx.strokeStyle='rgba(255,250,246,'+(.9*(1-fog)).toFixed(3)+')';ctx.lineWidth=Math.max(1.2,t0.s*.22);ctx.beginPath();ctx.moveTo(t0.x,t0.y);ctx.lineTo(t1.x,t1.y);ctx.stroke();
-    ctx.strokeStyle='rgba(59,33,23,'+(.4*(1-fog)).toFixed(3)+')';ctx.lineWidth=Math.max(1,g0.s*.06);ctx.beginPath();ctx.moveTo(g0.x,g0.y);ctx.lineTo(g1.x,g1.y);ctx.stroke()}
-  ctx.globalAlpha=1}
+function drawBridgePiece(sp,a){
+  const lg=sp.lg,za=sp.za,zb=sp.zb,Ha=LH(lg,za),Hb=LH(lg,zb);if(Ha<.08&&Hb<.08)return;
+  const ba=baseY(za),bb=baseY(zb),xa=pisteCX(za)+ledgeOff(lg,za),xb=pisteCX(zb)+ledgeOff(lg,zb),w=lg.w,T=Math.max(Ha,Hb)<2.6?Math.max(Ha,Hb):1.05;
+  const P=projSafe;
+  const tlA=P(xa-w,ba+Ha,za),trA=P(xa+w,ba+Ha,za),tlB=P(xb-w,bb+Hb,zb),trB=P(xb+w,bb+Hb,zb);
+  const ulA=P(xa-w,ba+Ha-T,za),urA=P(xa+w,ba+Ha-T,za),ulB=P(xb-w,bb+Hb-T,zb),urB=P(xb+w,bb+Hb-T,zb);
+  const glA=P(xa-w,ba,za),grA=P(xa+w,ba,za),glB=P(xb-w,bb,zb),grB=P(xb+w,bb,zb);
+  ctx.save();ctx.globalAlpha=a;ctx.lineJoin='round';
+  const quad=(A,B,C,D,f)=>{ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.lineTo(C.x,C.y);ctx.lineTo(D.x,D.y);ctx.closePath();ctx.fillStyle=f;ctx.fill()};
+
+  // 1) 아래 일반 도로 위에 드리워지는 고가도로 그림자 (입체감 + 아래 도로 존재감!)
+  if(Ha>.7||Hb>.7){
+    quad(glA,grA,grB,glB,'rgba(36,42,64,.18)');
+  }
+
+  // 2) 지지 기둥 (고가도로가 높을 때만 바깥쪽 가장자리에 얇게 세워 아랫길 주행을 방해하지 않게)
+  if(sp.pil!=null&&Hb>2.6){
+    const z=sp.pil,H=LH(lg,z),b=baseY(z),x=pisteCX(z)+ledgeOff(lg,z);
+    for(const sd of [-1,1]){
+      const px=x+sd*(w-.55),q0=P(px-.48,b,z),q1=P(px+.48,b,z),q2=P(px+.48,b+H-T,z),q3=P(px-.48,b+H-T,z);
+      quad(q0,q1,q2,q3,sd*(cam.x-px)>0?GP_COL.pillar2:GP_COL.pillar);
+      ctx.strokeStyle='rgba(59,33,23,.38)';ctx.lineWidth=Math.max(1,q0.s*.045);ctx.stroke();
+    }
+  }
+
+  const camAbove=cam.y>Math.min(ba+Ha,bb+Hb)-.15;
+  // 3) 밑면 / 옆면 거더
+  if(!camAbove)quad(ulA,urA,urB,ulB,GP_COL.under);
+  if(cam.x<xa-w)quad(tlA,tlB,ulB,ulA,GP_COL.side);
+  if(cam.x>xa+w)quad(trA,trB,urB,urA,GP_COL.side2);
+  // 4) 윗면 고가도로 데크 (진입/이탈 램프가 매끄럽게 이어짐)
+  if(camAbove){
+    quad(tlA,trA,trB,tlB,(Math.floor(za/8)&1)?'#f2ece6':'#e4dce0');
+    // 중앙 골드-화이트 안내선
+    if((Math.floor(za/4)&1)===0){
+      const m0=P(xa,ba+Ha,za),m1=P(xb,bb+Hb,zb);
+      ctx.strokeStyle='#ffd23f';ctx.lineWidth=Math.max(1.2,m0.s*.22);
+      ctx.beginPath();ctx.moveTo(m0.x,m0.y);ctx.lineTo(m1.x,m1.y);ctx.stroke();
+    }
+    // 양쪽 빨강/흰색 낮은 연석 (시각적 경계선 — 넘어가면 아래 일반도로로 낙하 가능!)
+    const kb=Math.floor(za/4)&1,cw=.58;
+    for(const sd of [-1,1]){
+      const i0=P(xa+sd*(w-cw),ba+Ha,za),i1=P(xb+sd*(w-cw),bb+Hb,zb),o0=sd<0?tlA:trA,o1=sd<0?tlB:trB;
+      quad(o0,i0,i1,o1,kb?GP_COL.railA:GP_COL.railB);
+    }
+    // 외곽 잉크 테두리
+    ctx.strokeStyle='rgba(59,33,23,.58)';ctx.lineWidth=Math.max(1,tlA.s*.07);
+    ctx.beginPath();ctx.moveTo(tlA.x,tlA.y);ctx.lineTo(tlB.x,tlB.y);ctx.moveTo(trA.x,trA.y);ctx.lineTo(trB.x,trB.y);ctx.stroke();
+  }
+  ctx.restore();
+}
+// 협곡 암벽: 매 지형 세그먼트(a.z -> b.z)마다 1:1 백투프론트 렌더링 → 절대 뚫리거나 바닥에 덮이지 않음!
+function raceDrawCanyonSeg(a,b,fog){
+  const R=RACE.R;if(!R||!R.cwalls||!R.cwalls.length)return;
+  const za=a.z,zb=b.z;
+  let cw=null;for(let i=0;i<R.cwalls.length;i++){const c=R.cwalls[i];if(zb>=c.z0&&za<=c.z1){cw=c;break}}
+  if(!cw)return;
+  const ba=baseY(za),bb=baseY(zb),ca=pisteCX(za),cb=pisteCX(zb),wa=raceHW(za)+.2,wb=raceHW(zb)+.2,H0=cw.h||12;
+  const fg=Math.min(.88,fog*1.15),alt=(Math.floor(za/6)&1)===0;
+  ctx.save();ctx.lineJoin='round';
+  for(const sd of [-1,1]){
+    const x0=ca+sd*wa,x1=cb+sd*wb;
+    const g0=projSafe(x0,ba,za),g1=projSafe(x1,bb,zb),t0=projSafe(x0,ba+H0,za),t1=projSafe(x1,bb+H0,zb);
+    // 메사 윗면이 화면 바깥 끝까지 넉넉히 뻗도록 (sd*180m) → 바깥 설면 비침 0!
+    const o0=projSafe(x0+sd*180,ba+H0,za),o1=projSafe(x1+sd*180,bb+H0,zb);
+    const lit=sd>0;
+    const cTop=mixC(lit?[206,126,90]:[156,88,66],C_FOG,fg);
+    const cBot=mixC(lit?[152,82,58]:[112,58,44],C_FOG,fg);
+    const cMesa=mixC(lit?[242,220,204]:[224,196,180],C_FOG,fg);
+    // 1) 메사 윗면 (먼저 그림)
+    ctx.beginPath();ctx.moveTo(t0.x,t0.y+.5);ctx.lineTo(t1.x,t1.y-.4);ctx.lineTo(o1.x,o1.y-.4);ctx.lineTo(o0.x,o0.y+.5);ctx.closePath();
+    ctx.fillStyle=cMesa;ctx.fill();
+    // 2) 수직 바위 암벽면 (근접 1px 겹침으로 이음매 0)
+    const gr=ctx.createLinearGradient(0,Math.min(t0.y,t1.y),0,Math.max(g0.y,g1.y,t0.y+2));
+    gr.addColorStop(0,cTop);gr.addColorStop(1,cBot);
+    ctx.beginPath();ctx.moveTo(g0.x,g0.y+.6);ctx.lineTo(g1.x,g1.y-.4);ctx.lineTo(t1.x,t1.y-.4);ctx.lineTo(t0.x,t0.y+.6);ctx.closePath();
+    ctx.fillStyle=gr;ctx.fill();
+    // 3) 지층 줄무늬 (부드러운 3단 붉은 협곡 지층)
+    if(g0.s>.45&&fg<.78){
+      ctx.strokeStyle=`rgba(92,42,28,${(.36*(1-fg)).toFixed(3)})`;
+      ctx.lineWidth=Math.max(1,g0.s*.11);
+      ctx.beginPath();
+      for(const f of [.26,.54,.78]){
+        const ya=ba+H0*f,yb=bb+H0*f;
+        const p0=projSafe(x0,ya,za),p1=projSafe(x1,yb,zb);
+        ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);
+      }
+      ctx.stroke();
+    }
+    // 4) 상단 두툼한 눈 처마 & 하단 잉크 경계선
+    ctx.strokeStyle=`rgba(255,250,244,${(.92*(1-fg)).toFixed(3)})`;
+    ctx.lineWidth=Math.max(1.5,t0.s*.26);
+    ctx.beginPath();ctx.moveTo(t0.x,t0.y);ctx.lineTo(t1.x,t1.y);ctx.stroke();
+    ctx.strokeStyle=`rgba(59,33,23,${(.48*(1-fg)).toFixed(3)})`;
+    ctx.lineWidth=Math.max(1,g0.s*.08);
+    ctx.beginPath();ctx.moveTo(g0.x,g0.y);ctx.lineTo(g1.x,g1.y);ctx.stroke();
+    // 5) 협곡 입구 정면 바위벽 단면 (z0 진입부에서 종이처럼 비어 보이지 않게!)
+    if(za<=cw.z0+SEG&&zb>=cw.z0){
+      const og0=projSafe(x0+sd*180,ba,za);
+      ctx.beginPath();ctx.moveTo(g0.x,g0.y);ctx.lineTo(og0.x,og0.y);ctx.lineTo(o0.x,o0.y);ctx.lineTo(t0.x,t0.y);ctx.closePath();
+      ctx.fillStyle=mixC([138,72,54],C_FOG,fg);ctx.fill();
+      ctx.strokeStyle=`rgba(59,33,23,${(.55*(1-fg)).toFixed(3)})`;ctx.lineWidth=Math.max(1.2,g0.s*.1);ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function drawCanyonWallPiece(){}
 // 코너 방호벽 (빨강/흰 타이어 배리어)
 function drawGuardPiece(sp,a){const za=sp.za,zb=sp.zb,rr=raceRoads(za);if(rr.length>1)return;const r=rr[0],ba=baseY(za),bb=baseY(zb),ca=pisteCX(za),cb=pisteCX(zb),rb=raceRoads(zb)[0];
   ctx.globalAlpha=a;for(const sd of [-1,1]){const x0=ca+r.o+sd*(r.w+.15),x1=cb+rb.o+sd*(rb.w+.15),g0=proj(x0,ba,za),g1=proj(x1,bb,zb),t0=proj(x0,ba+.9,za),t1=proj(x1,bb+.9,zb);if(!g0||!g1||!t0||!t1)continue;
@@ -7459,7 +7665,7 @@ function drawDashRing(g,a){
   const isRB=RACE.cid==='rainbow',t=game.time;
   const hitAge=g.hitT!=null?t-g.hitT:99,hit=hitAge<.55;
   const r=RING.r*p.s*(hit?1+hitAge*.55:1),lw=Math.max(2.2,r*.19);
-  ctx.save();ctx.globalAlpha=a*(hit?1-hitAge/.55:1);
+  a*=smooth(2.5,8,g.z-cam.z);if(a<=.01)return;ctx.save();ctx.globalAlpha=a*(hit?1-hitAge/.55:1);
 
   const rg=ctx.createRadialGradient(p.x,p.y,r*.65,p.x,p.y,r*1.4);
   rg.addColorStop(0,'rgba(255,220,120,0)');
@@ -7506,10 +7712,9 @@ function drawDashRing(g,a){
 // 스프라이트 등록 (drawWorld 버킷)
 function gpBuckets(put,jOf){const R=RACE.R,zMax=cam.z+VIEW_DIST-4;
   if(R.bridges)for(const lg of R.bridges){if(lg.z1<cam.z+.6||lg.z0>zMax)continue;const zs=Math.max(lg.z0,cam.z+.6),ze=Math.min(lg.z1,zMax);
-    for(let za=zs;za<ze;){const zb=Math.min(ze,(Math.floor(za/4+1e-6)+1)*4);let pil=null;const pz=Math.ceil(za/16)*16;if(pz>=za&&pz<zb){const rr=raceRoads(pz),me=roadOff(lg.road,pz);if(!rr.some((r,i)=>i!==lg.road&&Math.abs(r.o-me)<r.w+lg.w+1))pil=pz}
+    for(let za=zs;za<ze;){const zb=Math.min(ze,(Math.floor(za/4+1e-6)+1)*4);let pil=null;const pz=Math.ceil(za/28)*28;if(pz>=za&&pz<zb)pil=pz;
       put(jOf(za),{race:1,kind:'bridge',lg,za,zb,z:zb,front:za===lg.z0,pil});za=zb}}
-  if(R.cwalls)for(const cw of R.cwalls){if(cw.z1<cam.z+.6||cw.z0>zMax)continue;const zs=Math.max(cw.z0,cam.z+.6),ze=Math.min(cw.z1,zMax);
-    for(let za=zs;za<ze;){const zb=Math.min(ze,(Math.floor(za/6+1e-6)+1)*6);put(jOf(za),{race:1,kind:'cwall',cw,za,zb,z:zb,k:Math.floor(za/6)});za=zb}}
+  // cwall 은 drawSeg 내부에서 세그먼트마다 1:1 렌더링 (raceDrawCanyonSeg)
   if(R.C.grail)for(const gd of R.guards){if(gd.pipe||gd.noDraw||gd.z1<cam.z+.6||gd.z0>zMax)continue;const zs=Math.max(gd.z0,cam.z+.6),ze=Math.min(gd.z1,zMax);
     for(let za=zs;za<ze;){const zb=Math.min(ze,(Math.floor(za/6+1e-6)+1)*6);put(jOf(za),{race:1,kind:'grail',za,zb,z:zb});za=zb}}
   if(R.rings)for(const g of R.rings)if(g.z>cam.z+1&&g.z<zMax)put(jOf(g.z),{race:1,kind:'ring',g,z:g.z})}
@@ -7740,13 +7945,13 @@ const CANYON_PAL={
 function raceDrawRoads(a,b,fog,tone,alt,jd){const A=raceRoads(a.z),B=raceRoads(b.z),GS=RACE.R.gaps;let inGap=false;for(let i=0;i<GS.length;i++)if(a.z>=GS[i].z0-.5&&b.z<=GS[i].z1+.5){inGap=true;break}   // 심연 위엔 도로 선 X
   if(RACE.R.C.rainbow){raceDrawRainbow(a,b,fog,A,B,jd);return}
   raceVoidSeg(a,b,fog,A,B,'cliff');
-  for(let q=0;q<A.length;q++){if(RACE.R.bridges.length&&bridgeH(q,a.z)>1.2&&bridgeH(q,b.z)>1.2)continue;const ra=A[q],rb=B[Math.min(q,B.length-1)],l0=a.x+(ra.o-ra.w)*a.s,r0=a.x+(ra.o+ra.w)*a.s,l1=b.x+(rb.o-rb.w)*b.s,r1=b.x+(rb.o+rb.w)*b.s;
+  for(let q=0;q<A.length;q++){const ra=A[q],rb=B[Math.min(q,B.length-1)],l0=a.x+(ra.o-ra.w)*a.s,r0=a.x+(ra.o+ra.w)*a.s,l1=b.x+(rb.o-rb.w)*b.s,r1=b.x+(rb.o+rb.w)*b.s;
     const rt=RACE_THEMES[RACE.cid];
     ctx.beginPath();ctx.moveTo(l0,a.sy+.5);ctx.lineTo(r0,a.sy+.5);ctx.lineTo(r1,b.sy);ctx.lineTo(l1,b.sy);ctx.closePath();ctx.fillStyle=tone(alt?(rt?rt.piste1:C_PISTE):(rt?rt.piste2:C_PISTE2));ctx.fill();
     if(jd<60&&!inGap){ctx.strokeStyle='rgba(146,184,218,'+(.2*(1-fog))+')';ctx.lineWidth=Math.max(.6,a.s*.06);ctx.beginPath();for(let f=-.85;f<=.86;f+=.17){ctx.moveTo(a.x+(ra.o+f*ra.w)*a.s,a.sy);ctx.lineTo(b.x+(rb.o+f*rb.w)*b.s,b.sy)}ctx.stroke()}}
   raceVoidSeg(a,b,fog,A,B,'gap');raceSurfSeg(a,b,fog);
   if(fog<.9&&!inGap){ctx.strokeStyle='rgba(132,168,204,'+(.32*(1-fog))+')';ctx.lineWidth=Math.max(1,a.s*.12);ctx.beginPath();
-    for(let q=0;q<A.length;q++){if(RACE.R.bridges.length&&bridgeH(q,a.z)>1.2)continue;const ra=A[q],rb=B[Math.min(q,B.length-1)];ctx.moveTo(a.x+(ra.o-ra.w)*a.s,a.sy);ctx.lineTo(b.x+(rb.o-rb.w)*b.s,b.sy);ctx.moveTo(a.x+(ra.o+ra.w)*a.s,a.sy);ctx.lineTo(b.x+(rb.o+rb.w)*b.s,b.sy)}ctx.stroke()}}
+    for(let q=0;q<A.length;q++){const ra=A[q],rb=B[Math.min(q,B.length-1)];ctx.moveTo(a.x+(ra.o-ra.w)*a.s,a.sy);ctx.lineTo(b.x+(rb.o-rb.w)*b.s,b.sy);ctx.moveTo(a.x+(ra.o+ra.w)*a.s,a.sy);ctx.lineTo(b.x+(rb.o+rb.w)*b.s,b.sy)}ctx.stroke()}}
 
 // 초경량 입체 협곡 & 낭떠러지: 절벽 립 오버행 + 수직 암벽/빙벽 스트라이프 + 협곡 바닥 물결/운해!
 function raceVoidSeg(a,b,fog,A,B,only){const R=RACE.R,L=R.segSurf.get(a.i);if(!L)return;const za=a.z,zb=b.z;
@@ -7754,10 +7959,10 @@ function raceVoidSeg(a,b,fog,A,B,only){const R=RACE.R,L=R.segSurf.get(a.i);if(!L
   const HZ=Math.min(.94,fog*2.3),colAb=mixC(P.deep.map((v,i)=>Math.round((v*.72+P.abyss2[i]*.28)/3)*3),C_FOG,HZ),colW=mixC(alt?P.wall:P.wall2,C_FOG,Math.min(.9,fog*1.5)),colLip=mixC(P.lip,C_FOG,fog*.6);
   const quad=(x0a,x1a,x0b,x1b,col)=>{ctx.beginPath();ctx.moveTo(a.x+x0a*a.s,a.sy+.5);ctx.lineTo(a.x+x1a*a.s,a.sy+.5);ctx.lineTo(b.x+x1b*b.s,b.sy-1.2);ctx.lineTo(b.x+x0b*b.s,b.sy-1.2);ctx.closePath();ctx.fillStyle=col;ctx.fill()};
   // 도로 가장자리에서 수직 아래로 떨어지는 절벽 벽면 (초경량 1 폴리곤!)
-  const wallEdge=(xa,xb,side)=>{const dA=10.5*a.s,dB=10.5*b.s,pxa=a.x+xa*a.s,pxb=b.x+xb*b.s;
-    ctx.beginPath();ctx.moveTo(pxa,a.sy);ctx.lineTo(pxb,b.sy);ctx.lineTo(pxb+side*2.6*b.s,b.sy+dB);ctx.lineTo(pxa+side*2.6*a.s,a.sy+dA);ctx.closePath();ctx.fillStyle=colW;ctx.fill();
+  const wallEdge=(xa,xb,side)=>{const dA=16*a.s,dB=16*b.s,pxa=a.x+xa*a.s,pxb=b.x+xb*b.s;
+    ctx.beginPath();ctx.moveTo(pxa,a.sy+.5);ctx.lineTo(pxb,b.sy-.5);ctx.lineTo(pxb+side*3.2*b.s,b.sy+dB);ctx.lineTo(pxa+side*3.2*a.s,a.sy+dA);ctx.closePath();ctx.fillStyle=colW;ctx.fill();
     // 상단 눈 처마 테두리
-    ctx.beginPath();ctx.moveTo(pxa,a.sy);ctx.lineTo(pxb,b.sy);ctx.lineTo(pxb+side*.5*b.s,b.sy+1.4*b.s);ctx.lineTo(pxa+side*.5*a.s,a.sy+1.4*a.s);ctx.closePath();ctx.fillStyle=colLip;ctx.fill()};
+    ctx.beginPath();ctx.moveTo(pxa,a.sy+.5);ctx.lineTo(pxb,b.sy-.5);ctx.lineTo(pxb+side*.65*b.s,b.sy+1.6*b.s);ctx.lineTo(pxa+side*.65*a.s,a.sy+1.6*a.s);ctx.closePath();ctx.fillStyle=colLip;ctx.fill()};
   for(const o of L){if(zb<o.z0||za>o.z1||o.k!==only)continue;if(o.k==='gap'&&(za>=o.z1-.01||zb<=o.z0+.01))continue;
     if(o.k==='gap'){const G=o.G,oa=roadOff(G.road,za),ob=roadOff(G.road,zb),x0a=oa+G.a,x1a=oa+G.b,x0b=ob+G.a,x1b=ob+G.b;
       // 심연: 가까운 쪽은 끝없는 어둠, 먼 쪽으로 갈수록 건너편 절벽 벽면이 어둠 속에서 드러남 (줄무늬 없이 이어지는 색)
@@ -8175,19 +8380,30 @@ function drawPuddle(P){const y=baseY(P.z),pts=[];for(let i=0;i<12;i++){const a=i
   const c=proj(P.x-.35,y+.03,P.z+.25);if(c&&c.s>2.6){ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.ellipse(c.x,c.y,c.s*.55,c.s*.11,-.12,0,Math.PI*2);ctx.fill();drawSparkle(ctx,c.x+c.s*.55,c.y-c.s*.06,Math.min(7,c.s*.25),'#ffffff',.9)}}
 
 // 치이카와풍 굴러가는 거대 눈덩이 (굵은 잉크 외곽선 + 빙글빙글 도는 나뭇가지 & 당근 코!)
-function drawSnowball(x,py,z,t,col){const R0=1.75,c=proj(x,py+R0,z),g=proj(x,baseY(z),z);if(!c||!g)return null;const r=R0*c.s;
-  ctx.fillStyle='rgba(40,72,92,.26)';ctx.beginPath();ctx.ellipse(g.x,g.y,r*.98,r*.24,0,0,Math.PI*2);ctx.fill();
-  const gr=ctx.createRadialGradient(c.x-r*.32,c.y-r*.38,r*.12,c.x,c.y,r);gr.addColorStop(0,'#ffffff');gr.addColorStop(.68,'#f0f7fe');gr.addColorStop(1,'#bed8f0');
+function drawSnowball(x,py,z,t,col){const R0=2.1,c=proj(x,py+R0,z),g=proj(x,baseY(z),z);if(!c||!g)return null;const r=R0*c.s;
+  ctx.save();
+  // 초고속 돌진 충격파 링 + 눈보라 후광
+  const pulse=.75+.25*Math.sin(t*24);
+  ctx.fillStyle='rgba(40,72,92,.32)';ctx.beginPath();ctx.ellipse(g.x,g.y,r*1.08,r*.28,0,0,Math.PI*2);ctx.fill();
+  const aura=ctx.createRadialGradient(c.x,c.y,r*.75,c.x,c.y,r*1.42);
+  aura.addColorStop(0,'rgba(215,245,255,.45)');aura.addColorStop(1,'rgba(160,220,255,0)');
+  ctx.fillStyle=aura;ctx.beginPath();ctx.arc(c.x,c.y,r*1.42,0,Math.PI*2);ctx.fill();
+  // 눈덩이 본체
+  const gr=ctx.createRadialGradient(c.x-r*.32,c.y-r*.38,r*.12,c.x,c.y,r);gr.addColorStop(0,'#ffffff');gr.addColorStop(.65,'#edf7ff');gr.addColorStop(1,'#b2d2ee');
   ctx.fillStyle=gr;ctx.beginPath();ctx.arc(c.x,c.y,r,0,Math.PI*2);ctx.fill();
-  // 구르는 나뭇가지·당근 끝 디테일
-  ctx.save();ctx.translate(c.x,c.y);ctx.rotate(t*6.5);
-  ctx.strokeStyle='#6e4426';ctx.lineWidth=Math.max(1.5,r*.08);ctx.beginPath();ctx.moveTo(r*.72,-r*.35);ctx.lineTo(r*1.12,-r*.62);ctx.moveTo(r*.94,-r*.50);ctx.lineTo(r*1.14,-r*.38);ctx.stroke();
-  ctx.fillStyle='#ff8c24';ctx.strokeStyle='#3b2117';ctx.lineWidth=Math.max(1,r*.05);ctx.beginPath();ctx.moveTo(-r*.75,-r*.22);ctx.lineTo(-r*1.16,-r*.45);ctx.lineTo(-r*.64,-r*.48);ctx.closePath();ctx.fill();ctx.stroke();
-  ctx.strokeStyle='rgba(132,172,208,.65)';ctx.lineWidth=Math.max(1,r*.055);ctx.beginPath();ctx.arc(0,0,r*.64,.3,2.2);ctx.stroke();
+  // 고속 회전하는 나뭇가지·당근·소용돌이 눈결
+  ctx.save();ctx.translate(c.x,c.y);ctx.rotate(t*11);
+  ctx.strokeStyle='#6e4426';ctx.lineWidth=Math.max(1.6,r*.085);ctx.beginPath();ctx.moveTo(r*.72,-r*.35);ctx.lineTo(r*1.16,-r*.64);ctx.moveTo(r*.94,-r*.50);ctx.lineTo(r*1.16,-r*.36);ctx.stroke();
+  ctx.fillStyle='#ff8c24';ctx.strokeStyle='#3b2117';ctx.lineWidth=Math.max(1,r*.05);ctx.beginPath();ctx.moveTo(-r*.75,-r*.22);ctx.lineTo(-r*1.18,-r*.46);ctx.lineTo(-r*.64,-r*.48);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.strokeStyle='rgba(120,168,210,.72)';ctx.lineWidth=Math.max(1.2,r*.06);ctx.beginPath();ctx.arc(0,0,r*.64,.3,2.3);ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,r*.38,3.4,5.2);ctx.stroke();
   ctx.restore();
-  ctx.strokeStyle=col||'#3b2117';ctx.lineWidth=Math.max(2.2,r*.085);ctx.beginPath();ctx.arc(c.x,c.y,r,0,Math.PI*2);ctx.stroke();
+  // 외곽 링 + 속도선 링
+  ctx.strokeStyle=col||'#3b2117';ctx.lineWidth=Math.max(2.4,r*.09);ctx.beginPath();ctx.arc(c.x,c.y,r,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle=`rgba(255,255,255,${(.75*pulse).toFixed(2)})`;ctx.lineWidth=Math.max(1.5,r*.07);
+  ctx.beginPath();ctx.arc(c.x,c.y,r*1.12,Math.PI*1.1,Math.PI*1.9);ctx.stroke();
+  ctx.restore();
   return{x:c.x,y:c.y-r,s:c.s}}
-
 // 치이카와풍 비눗방울 크리스탈 눈 방벽 + 공전하는 6각 눈결정 4개
 function drawShieldRing(x,y,s,t){const r=1.6*s;ctx.save();
   const gr=ctx.createRadialGradient(x-r*.3,y-r*.35,r*.1,x,y,r);gr.addColorStop(0,'rgba(255,255,255,.32)');gr.addColorStop(.65,'rgba(164,226,255,.16)');gr.addColorStop(1,'rgba(110,200,250,.45)');
@@ -8200,7 +8416,7 @@ function drawConfusionBadge(x,y,k,t){const sz=clamp(k*1.35,20,48);ctx.save();ctx
   ctx.drawImage(RACE_ITEM_SPR.q.c,-sz/2,-sz/2,sz,sz);ctx.restore()}
 // 상대 선수: 가까이 있으면 상대의 캐릭터·장비(EQ_OVR) 풀 룩 그대로 렌더링! 멀리 있을 땐 가볍게 간략화
 function drawRival(r){const g=r.g;if(!g)return;const t=g.time;
-  if(r.ball){const top=drawSnowball(g.x,baseY(g.z),g.z,t,r.col);if(top)nameTag(r,top.x,top.y-6,top.s);return}
+  if(r.ball){const top=drawSnowball(g.x,baseY(g.z),g.z,t,r.col);if(top){nameTag(r,top.x,top.y-6,top.s);if(top.s>2&&Math.random()<.7)emitSpray(top.x+rand(-45,45)*top.s*.02,top.y+top.s*3.8,rand(-140,140),-rand(30,130),rand(.25,.5),rand(3,7),true)}return}
   {const p=proj(g.x,g.py,g.z),gp=proj(g.x,groundY(g.z,g.x,g.py),g.z);if(!p||!gp)return;const hp=CFG.riderH*p.s*CFG.rigScale;
     if(hp<22){const CI=CHAR_IMG[r.char]||CHAR_IMG.usagi,img=CI.rear;
       ctx.fillStyle='rgba(46,91,111,.22)';ctx.beginPath();ctx.ellipse(gp.x,gp.y,hp*.55,hp*.12,0,0,Math.PI*2);ctx.fill();
@@ -8346,8 +8562,9 @@ function lobbyInit(){
   $('rrAgain').addEventListener('click',()=>{if(RACE.online){if(NET.room&&!NET.room.quick){openMenu()}else{openMenu();netConnect(()=>netSend({t:'quick'}))}}else startSolo(RACE.cid)});
   $('rrLobby').addEventListener('click',()=>{if(RACE.online){netSend({t:'leave'});NET.room=null}openMenu()});
   $('rpResume').addEventListener('click',()=>setPaused(false));
+  $('rpRestart').addEventListener('click',()=>{$('rPause').classList.add('hide');paused=false;if(!RACE.online)startSolo(RACE.cid)});
   $('rpLeave').addEventListener('click',()=>{$('rPause').classList.add('hide');paused=false;if(RACE.online){netSend({t:'leave'});NET.room=null}openMenu()});
-  $('rpSet').addEventListener('click',()=>{$('rPause').classList.add('hide');openSettings('menu')});
+  $('rpSet').addEventListener('click',()=>{$('rPause').classList.add('hide');openSettings('rPause')});
   // 주소에 ?room=ABCD 가 있으면 바로 그 방으로
   try{const q=new URLSearchParams(location.search).get('room');if(q&&/^[A-Za-z0-9]{4}$/.test(q)){$('rlJoinRow').classList.remove('hide');$('rlCode').value=q.toUpperCase()}}catch(_){}}
 function saveNick(){const n=cleanNick($('rlNick').value)||myNick();$('rlNick').value=n;try{localStorage.setItem('usagiNick',n)}catch(_){}}
@@ -8380,7 +8597,7 @@ function showRaceResult(res,err,info){closeAllPanels();$('rRes').classList.remov
 // ---- 일시정지: 혼자 연습만 실제로 멈춤 (온라인은 멈출 수 없음) ----
 const _setPaused0=setPaused;
 setPaused=function(p){if(MODE!=='race'){_setPaused0(p);return}if(RACE.phase==='result'){return}const s=game;if(p&&s.jHeld){s.jHeld=false;s.charge=0}
-  paused=p&&!RACE.online;$('rPause').classList.toggle('hide',!p);$('setPanel').classList.add('hide');$('rpInfo').textContent=RACE.online?'온라인 레이스는 멈추지 않아요 · 계속 달리는 중!':'혼자 연습 레이스 · 일시정지';$('rpResume').textContent=RACE.online?'▶ 돌아가기':'▶ 이어하기'};
+  paused=p&&!RACE.online;$('rPause').classList.toggle('hide',!p);$('setPanel').classList.add('hide');if($('rpRestart'))$('rpRestart').classList.toggle('hide',!!RACE.online);$('rpInfo').textContent=RACE.online?'온라인 레이스는 멈추지 않아요 · 설정 변경/나가기 가능':'혼자 연습 레이스 · 일시정지';$('rpResume').textContent=RACE.online?'▶ 돌아가기':'▶ 이어하기'};
 // ---- 아이템 버튼 (점프 버튼 바로 위) · E 키 ----
 
 // =====================================================================
