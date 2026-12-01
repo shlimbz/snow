@@ -724,7 +724,7 @@ function reset(){
   if(M.free)freeReset();if(M.race)raceReset();
   paused=false;if($('pausePanel'))$('pausePanel').classList.add('hide');FX.stop=0;FX.ts=1;
 }
-function popup(text,color,kind){game.popups.push({text,t:0,color:color||'#fff',kind:kind||''})}
+function popup(text,color,kind){if(M.race&&kind!=='sys')return;game.popups.push({text,t:0,color:color||'#fff',kind:kind||''})}
 function spawnAhead(){
   const s=game;
   if(!M.kickers)s.nextKick=s.z+700;
@@ -948,7 +948,7 @@ function raceAirSpin(s,h,steer){
   const st=Math.abs(steer)>.3?Math.sign(steer):0,rate=CFG.spinRate*RTUNE.airSpinK*(s.grabbing?.8:1),left=airLeft();
   const nb=st>0?Math.floor(s.airSpin/180+1e-6)*180+180:Math.ceil(s.airSpin/180-1e-6)*180-180,room=left>Math.abs(nb-s.airSpin)/rate+.1;   // 다음 180°까지 돌 시간이 남았을 때만 계속 회전
   if(st&&room&&(!s.spinDir||s.spinDir===st)&&(s.spinDir||left>.3)){s.spinDir=st;s.spinVel=lerp(s.spinVel,st*rate,1-Math.exp(-h*10));s.airSpin+=s.spinVel*h;
-    if(!s._airTip&&RACE.phase==='run'){s._airTip=1;popup('공중: 방향키 = 스핀+조향 · 떼면 자동으로 착지 자세','#d8f6ff','sys')}return}
+    if(!s._airTip&&RACE.phase==='run'){s._airTip=1;0}return}
   const a=s.airSpin,dir=s.spinDir||Math.sign(s.spinVel)||0,base=dir>0?Math.floor(a/180+1e-6)*180:dir<0?Math.ceil(a/180-1e-6)*180:Math.round(a/180)*180;
   let tgt=dir&&Math.abs(a-base)>=60?base+dir*180:base;if(Math.abs(tgt-a)/rate>left+.02)tgt=Math.round(a/180)*180;
   const d=tgt-a,step=Math.sign(d)*Math.min(Math.abs(d),rate*h);s.airSpin+=step;s.spinVel=step/h;if(Math.abs(d)<.5){s.airSpin=tgt;s.spinVel=0;s.spinDir=0}}
@@ -1096,7 +1096,7 @@ function physicsStep(h){
   {
     aGrav=(s.air&&!M.race)?0:g*Math.sin(ang)*Math.cos(s.heading);   // 레이스: 공중에서도 경사 방향 중력 가속 (점프해도 손해 X)
     aFric=s.air?0:(s.powder?CFG.muPowder:CFG.mu)*g*Math.cos(ang)*(M.race&&s.ice?.22:1);
-    aDrag=lerp(CFG.dragStand,CFG.dragTuck,tuck)*s.v*s.v*(s.air?.85:1);
+    aDrag=lerp(CFG.dragStand,CFG.dragTuck,tuck)*s.v*s.v*(s.air?.85*(1-RTUNE.agDrag*(M.race?s.agK||0:0)):1);
     aCarve=CFG.carveLoss*aCent;
     aSkid=Math.min(CFG.skidMax,CFG.skidLoss*excess*(1+s.slash*.6));
     let aPop=0;if(s.popT>0){aPop=CFG.popBoost*(s.popT/CFG.popTime);s.popT-=h}
@@ -1128,7 +1128,7 @@ function physicsStep(h){
   const gy=groundY(s.z,s.x);
   if(s.air){
     const gk=M.race&&typeof raceGravK==='function'?raceGravK(s.z):1;
-    s.vy-=g*gk*h;s.py+=s.vy*h;s.airT+=h;s.airPeak=Math.max(s.airPeak||0,s.py-gy);
+    s.vy-=g*gk*h;if(gk<.98){const rel=s.py-baseY(s.z);if(rel>6)s.vy-=g*(rel-6)*.9*(1-gk)*2*h}s.py+=s.vy*h;s.airT+=h;s.airPeak=Math.max(s.airPeak||0,s.py-gy);
     if(s.py<=gy)land(gy);
   }else{
     const vyG=(gy-s.py)/h;
@@ -1220,6 +1220,7 @@ const spinPts=d=>Math.min(d,1080)*1.1+Math.max(0,d-1080)*.4;   // 1080°까지 1
 function land(gy){
   const s=game,groundVy=-slopeAt(s.z,s.x)*s.vd;
     s.takeKick=null;
+  if(M.race&&RACE.phase==='run'&&(s.agK||0)>.3&&s.airT>=.6&&s.hitTime<0&&!s.finished)raceBoost('grav',clamp(s.airT/1.2,.6,1.3));
   const impact=Math.max(0,groundVy-s.vy)*Math.cos(Math.atan(TAN));
   s.air=false;s.py=gy;s.vy=groundVy;sfx('land',impact+(s.airT>.4?3:0));const wasBig=s.bigAir;s.bigAir=false;if(s.airT>.25)buzz(Math.round(clamp(10+impact*2.4+(wasBig?10:0),10,45)));
   // 착지 판정: 플립은 360° 단위(±65° 넘으면 넘어짐), 스핀은 180° 단위(±55° 넘으면 삐끗), 그랩은 착지 전에 놓아야 함
@@ -1294,7 +1295,7 @@ function emitSpray(x,y,vx,vy,life,r,big){if(game.spray.length<420)game.spray.pus
 function update(dt){
   updateEnv(game.z);
   if(paused||game.gameOver)return;
-  const s=game;s.time+=dt;s.transT+=dt;if(M.course)courseTick(dt);if(M.race)raceTick(dt);if(M.free){freeTick(dt);freeBears(dt)}s.wobble=Math.max(0,s.wobble-dt);s.landT=Math.max(0,s.landT-dt);if(s.invT>0)s.invT-=dt;if(s.guardT>0){s.guardT-=dt;if(s.guardT<=0&&MODE!=='menu')popup('🛡 가드 다시 준비!','#cfe8ff','sys')}s.landHard=Math.max(0,s.landHard-dt);
+  const s=game;s.time+=dt;s.transT+=dt;if(M.course)courseTick(dt);if(M.race)raceTick(dt);if(M.free){freeTick(dt);freeBears(dt)}s.wobble=Math.max(0,s.wobble-dt);s.landT=Math.max(0,s.landT-dt);if(s.invT>0)s.invT-=dt;if(s.guardT>0){s.guardT-=dt;if(s.guardT<=0&&MODE!=='menu')0}s.landHard=Math.max(0,s.landHard-dt);
   for(const p of s.popups)p.t+=dt;s.popups=s.popups.filter(p=>p.t<1.6);
   if(s.comboT>0){s.comboT-=dt;if(s.comboT<=0){s.combo=0;s.perfChain=0}}
   s.rankPop=s.rankPop>0?Math.max(0,s.rankPop-dt*1.6):Math.min(0,s.rankPop+dt*1.6);
@@ -6043,17 +6044,17 @@ const RCOURSES={
       {t:'kick',z:430,at:-11},{t:'kick',z:430,at:0},{t:'kick',z:430,at:11},
       {t:'line',z:530,at:-6,n:7,amp:6},
       // ① 갈림길: 왼쪽 일반길(넓고 패드·당근 풍성) vs 오른쪽 지름길(곡선 레일 3연속, 나무 충돌 0!)
-      {t:'sign',z:635,at:-10,text:'◀ 당근 숲길 (안전·패드)'},{t:'sign',z:635,at:10,text:'레일 지름길 ▶'},
+      {t:'sign',z:635,at:-10,text:'◀ 숲길'},{t:'sign',z:635,at:10,text:'레일 ▶'},
       {t:'fork',z0:690,z1:1380,ramp:170,roads:[{o:-44,w:14},{o:8,w:10,short:true}]},
       {t:'line',z:790,road:0,at:0,n:14,amp:4},{t:'pad',z:900,road:0,at:-3},{t:'pad',z:900,road:0,at:3},{t:'kick',z:1040,road:0,at:0},{t:'pad',z:1170,road:0,at:0},
       {t:'rail',z:850,road:1,at:0,L:48},{t:'rail',z:975,road:1,at:0,L:50},{t:'rail',z:1110,road:1,at:0,L:46},
       {t:'box',z:1440},
       // ② 토끼굴 동굴 구간 (아늑한 등불 터널 + 안쪽 패드 & 당근)
-      {t:'sign',z:1500,at:0,text:'🐇 토끼굴 동굴'},
+      {t:'sign',z:1500,at:0,text:''},
       {t:'cave',z0:1550,z1:1880,kind:'earth',h:7.8},
       {t:'line',z:1580,at:0,n:12,amp:5,gold:2},{t:'pad',z:1680,at:-6},{t:'pad',z:1790,at:6},
       // ③ 고지대 점프 숏컷! (오른쪽 JUMP 램프에서 점프 성공 → 고지대 고속 패드+황금당근 / 실패 → 아래 일반 도로)
-      {t:'sign',z:1945,at:6,text:'🌀 스프링 → 오른쪽 고지대'},{t:'sign',z:1945,at:-10,text:'▼ 일반 길 (통나무)'},
+      {t:'sign',z:1945,at:6,text:'▲ 고지대'},{t:'sign',z:1945,at:-10,text:'▼ 일반 길'},
       {t:'kick',z:1988,at:5,kind:'spring',w:4.5},
       {t:'ledge',z0:2012,z1:2330,at:19.5,w:4.5,h:1.6},
       {t:'pad',z:2065,at:19.5,h:1.6},{t:'pad',z:2190,at:19.5,h:1.6},{t:'line',z:2045,at:19.5,n:14,amp:0,h:1.6,gold:3},
@@ -6061,7 +6062,7 @@ const RCOURSES={
       {t:'box',z:2470},
       {t:'kick',z:2600,at:0,kind:'big'},{t:'kick',z:2600,at:-14},{t:'kick',z:2600,at:14},
       // ④ 협곡 점프 vs 안전한 나무숲
-      {t:'sign',z:2740,at:-7,text:'◀ 협곡 점프 (고속)'},{t:'sign',z:2740,at:7,text:'당근 숲길 (안전) ▶'},
+      {t:'sign',z:2740,at:-7,text:'◀ 협곡'},{t:'sign',z:2740,at:7,text:'숲길 ▶'},
       {t:'split',z0:2800,z1:3320,at:[0],dw:4,widen:10},
       {t:'kick',z:2862,at:-19,kind:'big',w:12,H:2.7},{t:'gap',z0:2884,z1:2924,a:-36,b:-4.5,land:{at:-20,w:5,L:80}},{t:'pad',z:2975,at:-20},{t:'pad',z:3150,at:-19},
       {t:'tree',z:2880,at:15},{t:'tree',z:2950,at:23},{t:'tree',z:3020,at:13},{t:'tree',z:3100,at:22},{t:'tree',z:3180,at:14},{t:'pad',z:3060,at:19},{t:'pad',z:3230,at:18},
@@ -6081,13 +6082,13 @@ const RCOURSES={
       {t:'ice',z0:380,z1:650,a:-30,b:30},{t:'pad',z:450,at:0},{t:'pad',z:560,at:-8},{t:'pad',z:560,at:8},
       {t:'box',z:760},
       // ① 세 갈래 길: 빙판 고속 / 중앙 안전 당근 / 오른쪽 연속 점프
-      {t:'sign',z:840,at:-9,text:'◀ 빙판 고속'},{t:'sign',z:840,at:9,text:'연속 점프 ▶'},
+      {t:'sign',z:840,at:-9,text:'◀ 빙판'},{t:'sign',z:840,at:9,text:'점프 ▶'},
       {t:'split',z0:900,z1:1460,at:[-8.5,8.5],dw:2.7,widen:12},
       {t:'ice',z0:940,z1:1440,a:-40,b:-11},{t:'pad',z:1000,at:-22},{t:'pad',z:1150,at:-22},{t:'pad',z:1300,at:-22},
       {t:'line',z:960,at:0,n:12,amp:2},{t:'pad',z:1140,at:0},{t:'kick',z:1250,at:0},
       {t:'kick',z:990,at:22},{t:'kick',z:1130,at:21},{t:'kick',z:1270,at:22,kind:'big'},
       // ② 빙하 얼음 동굴 + 고지대 점프 숏컷
-      {t:'sign',z:1525,at:-10,text:'▲ 점프! 얼음 고지대'},
+      {t:'sign',z:1525,at:-10,text:'▲ 고지대'},
       {t:'kick',z:1565,at:-10,kind:'shortcut',w:9},
       {t:'ledge',z0:1592,z1:1910,at:-10,w:5.4,h:2.45,ice:true},
       {t:'pad',z:1645,at:-10,h:2.45},{t:'pad',z:1775,at:-10,h:2.45},{t:'line',z:1625,at:-10,n:12,amp:0,h:2.45,gold:3},
@@ -6095,17 +6096,17 @@ const RCOURSES={
       {t:'line',z:1650,at:5,n:10,amp:4},{t:'pad',z:1840,at:6},
       {t:'box',z:2060},
       // ③ 낭떠러지 능선
-      {t:'sign',z:2150,at:0,text:'⚠ 낭떠러지 능선'},
+      {t:'sign',z:2150,at:0,text:'⚠ 낭떠러지'},
       {t:'narrow',z0:2220,z1:2640,hw:10.5},{t:'cliff',z0:2215,z1:2645,side:0},
       {t:'ice',z0:2280,z1:2380,a:-10,b:10},{t:'log',z:2470,a:-10,b:-1.5},{t:'log',z:2550,a:1.5,b:10},
       {t:'box',z:2740},
       // ④ 얼음 동굴 터널(안전·패드) vs 협곡 지름길(고난도)
-      {t:'sign',z:2790,at:-9,text:'◀ 얼음 동굴 (안전·패드)'},{t:'sign',z:2790,at:9,text:'협곡 지름길 ▶'},
+      {t:'sign',z:2790,at:-9,text:'◀ 동굴'},{t:'sign',z:2790,at:9,text:'협곡 ▶'},
       {t:'fork',z0:2840,z1:3500,ramp:170,roads:[{o:-48,w:12},{o:6,w:11,short:true}]},
       {t:'cave',z0:2970,z1:3350,road:0,kind:'ice',h:7.6},
       {t:'ice',z0:2920,z1:3420,road:0,a:-12,b:12},{t:'pad',z:2980,road:0,at:0},{t:'pad',z:3130,road:0,at:0},{t:'pad',z:3280,road:0,at:0},{t:'line',z:3000,road:0,at:0,n:10,amp:3},
       {t:'kick',z:3020,road:1,at:-5,kind:'big',w:10,H:2.2},{t:'gap',z0:3042,z1:3090,road:1,a:-14,b:14,land:{at:7,w:5,L:85}},{t:'pad',z:3200,road:1,at:0},{t:'line',z:3240,road:1,at:0,n:8,amp:3},
-      {t:'sign',z:3540,at:0,text:'◀ 빙판 · 곡선 레일 ▶'},
+      {t:'sign',z:3540,at:0,text:''},
       {t:'split',z0:3600,z1:3980,at:[0],dw:3.6,widen:8},
       {t:'ice',z0:3640,z1:3960,a:-40,b:-4},{t:'pad',z:3740,at:-16},{t:'pad',z:3880,at:-16},
       {t:'rail',z:3660,at:16,L:52},{t:'kick',z:3850,at:16},
@@ -6120,7 +6121,7 @@ const RCOURSES={
       {t:'kick',z:300,at:-11},{t:'kick',z:300,at:0,kind:'big'},{t:'kick',z:300,at:11},
       {t:'box',z:470},
       // ① 갈림길: 왼쪽 안전 레일+패드 vs 오른쪽 메가 협곡 지름길
-      {t:'sign',z:555,at:-10,text:'◀ 오로라 숲길 (안전·패드)'},{t:'sign',z:555,at:10,text:'메가 협곡 ▶'},
+      {t:'sign',z:555,at:-10,text:'◀ 숲길'},{t:'sign',z:555,at:10,text:'협곡 ▶'},
       {t:'fork',z0:610,z1:1320,ramp:170,roads:[{o:-48,w:13},{o:6,w:12,short:true}]},
       {t:'rail',z:770,road:0,at:0,L:46},{t:'rail',z:900,road:0,at:0,L:46},{t:'pad',z:1040,road:0,at:-3},{t:'pad',z:1040,road:0,at:3},{t:'line',z:1090,road:0,at:0,n:8,amp:3},
       {t:'kick',z:760,road:1,at:2,kind:'mega',w:12,H:3.8},{t:'gap',z0:786,z1:844,road:1,a:-15,b:15,land:{at:-5,w:5,L:80,ea:-30,eb:40}},{t:'pad',z:930,road:1,at:0},{t:'pad',z:1060,road:1,at:0},
@@ -6128,7 +6129,7 @@ const RCOURSES={
       {t:'kick',z:1555,at:-12,kind:'nat'},{t:'kick',z:1600,at:8,kind:'nat'},{t:'kick',z:1650,at:-2,kind:'nat'},
       {t:'box',z:1770},
       // ② 별빛 수정 동굴 + 오른쪽 고지대 점프 숏컷 (동굴 밖 고지대로 날아오르거나 안전한 동굴길!)
-      {t:'sign',z:1865,at:13,text:'▲ 점프! 별빛 고지대'},{t:'sign',z:1865,at:-4,text:'✨ 별빛 수정 동굴'},
+      {t:'sign',z:1865,at:13,text:'▲ 고지대'},{t:'sign',z:1865,at:-4,text:''},
       {t:'kick',z:1900,at:13,kind:'shortcut',w:9},
       {t:'ledge',z0:1927,z1:2310,at:13,w:5.6,h:2.45},
       {t:'pad',z:1985,at:13,h:2.45},{t:'pad',z:2120,at:13,h:2.45},{t:'pad',z:2245,at:13,h:2.45},{t:'line',z:1960,at:13,n:14,amp:0,h:2.45,gold:3},
@@ -6137,15 +6138,15 @@ const RCOURSES={
       {t:'wind',z0:2460,z1:2820,dir:1,flip:false},
       {t:'box',z:2880},
       // ③ 대협곡 점프
-      {t:'sign',z:2950,at:0,text:'⚠ 대협곡! 속도 내서 점프'},
+      {t:'sign',z:2950,at:0,text:'⚠ 협곡'},
       {t:'kick',z:3000,at:0,kind:'big',w:14,H:2.2},{t:'gap',z0:3022,z1:3056,a:-300,b:300,land:{at:-8,w:5,L:70}},
-      {t:'sign',z:3150,at:0,text:'◀ 곡선 레일 · 가속 패드 ▶'},
+      {t:'sign',z:3150,at:0,text:''},
       {t:'split',z0:3220,z1:3720,at:[0],dw:3.6,widen:9},
       {t:'rail',z:3285,at:-18,L:48},{t:'rail',z:3430,at:-18,L:48},
       {t:'pad',z:3300,at:18},{t:'log',z:3380,a:4,b:34},{t:'pad',z:3460,at:18},{t:'log',z:3540,a:4,b:34},{t:'pad',z:3620,at:18},
       {t:'box',z:3860},
       // ④ 낭떠러지 능선
-      {t:'sign',z:3990,at:0,text:'⚠ 낭떠러지 능선'},
+      {t:'sign',z:3990,at:0,text:'⚠ 낭떠러지'},
       {t:'narrow',z0:4060,z1:4420,hw:11.5},{t:'cliff',z0:4055,z1:4425,side:0},
       {t:'kick',z:4140,at:0,kind:'big'},{t:'line',z:4260,at:0,n:8,amp:4},
       {t:'pad',z:4560,at:0}]},
@@ -6156,33 +6157,33 @@ const RCOURSES={
     F:[
       {t:'line',z:110,at:0,n:8,amp:5},{t:'box',z:170},
       // ① 방호벽 S커브
-      {t:'sign',z:190,at:0,text:'🏁 S커브 · 방호벽'},
+      {t:'sign',z:190,at:0,text:''},
       {t:'guard',z0:220,z1:660},{t:'pad',z:330,at:-6},{t:'pad',z:550,at:6},{t:'line',z:420,at:0,n:10,amp:5},
       {t:'box',z:700},
       // ② 일반 도로 위를 대각선으로 가로지르는 고가도로! (떨어지면 아래 일반 도로로 자연 복귀)
-      {t:'sign',z:745,at:-10,text:'◀ 고가도로 (대시 링)'},{t:'sign',z:745,at:10,text:'일반 도로 (가속 패드) ▶'},
+      {t:'sign',z:745,at:-10,text:'◀ 고가도로'},{t:'sign',z:745,at:10,text:'일반 도로 ▶'},
       {t:'split',z0:780,z1:1400,at:[],dw:0,widen:9},
       {t:'ledge',bridge:true,at0:-11,at1:11,z0:820,z1:1340,w:5.6,h:6.8,climb:100},
       {t:'ring',z:1010,at:-5.3,h:8.5},{t:'ring',z:1080,at:0,h:8.5},{t:'ring',z:1150,at:5.3,h:8.5},
       {t:'pad',z:940,at:9},{t:'pad',z:1090,at:-7},{t:'pad',z:1230,at:-9},{t:'line',z:960,at:4,n:12,amp:5,gold:2},
       {t:'box',z:1480},
       // ③ 협곡 점프 + 대시 링 (좁은 착지대!)
-      {t:'sign',z:1545,at:0,text:'⚠ 협곡 점프 · 착지대 왼쪽'},
+      {t:'sign',z:1545,at:0,text:'⚠ 착지 ◀'},
       {t:'kick',z:1590,at:4,kind:'big',w:10,H:2.2},{t:'gap',z0:1612,z1:1650,a:-34,b:34,land:{at:-6,w:5,L:70}},
       {t:'ring',z:1632,at:-3,h:8.2},{t:'ring',z:1660,at:-6.5,h:10.2},
       {t:'pad',z:1700,at:-6},
       // ④ 좁은 붉은 협곡 (벽에 부딪히면 감속!)
-      {t:'sign',z:1850,at:0,text:'⚠ 좁은 협곡'},
+      {t:'sign',z:1850,at:0,text:''},
       {t:'narrow',z0:1905,z1:2400,hw:6.5},{t:'cwall',z0:1900,z1:2405,h:11},{t:'guard',z0:1905,z1:2400,noDraw:true},
       {t:'pad',z:2010,at:-2.5},{t:'pad',z:2130,at:2.5},{t:'pad',z:2260,at:-2.5},{t:'line',z:1950,at:0,n:10,amp:3},{t:'line',z:2300,at:0,n:8,amp:3,gold:2},
       {t:'box',z:2470},
       // ⑤ 빙판 호수 (미끄러움! 얼음 바위 섬 사이로)
-      {t:'sign',z:2520,at:0,text:'🧊 빙판 호수 · 미끄러움!'},
+      {t:'sign',z:2520,at:0,text:''},
       {t:'split',z0:2560,z1:3060,at:[],dw:0,widen:14},{t:'ice',z0:2560,z1:3060,a:-60,b:60},
       {t:'tree',z:2640,at:-8},{t:'tree',z:2700,at:11},{t:'tree',z:2760,at:-15},{t:'tree',z:2790,at:3},{t:'tree',z:2865,at:16},{t:'tree',z:2900,at:-6},{t:'tree',z:2960,at:9},{t:'tree',z:3000,at:-17},
       {t:'pad',z:2730,at:-2},{t:'pad',z:2930,at:2},{t:'box',z:2825},{t:'line',z:2585,at:0,n:8,amp:6},
       // ⑥ 스프링 숏컷 → 오른쪽 절벽길
-      {t:'sign',z:3110,at:6,text:'🌀 스프링 → 오른쪽 절벽길'},{t:'sign',z:3110,at:-7,text:'▼ 일반 길 (통나무)'},
+      {t:'sign',z:3110,at:6,text:'▲ 절벽길'},{t:'sign',z:3110,at:-7,text:'▼ 일반 길'},
       {t:'kick',z:3160,at:6,kind:'spring',w:4.5},
       {t:'ledge',z0:3185,z1:3480,at:18.5,w:4.5,h:1.8},
       {t:'pad',z:3240,at:18.5,h:1.8},{t:'pad',z:3380,at:18.5,h:1.8},{t:'line',z:3210,at:18.5,n:14,amp:0,h:1.8,gold:3},
@@ -6191,12 +6192,12 @@ const RCOURSES={
       // ⑦ 시케인 (방호벽)
       {t:'guard',z0:3620,z1:3940},{t:'pad',z:3700,at:-5},{t:'pad',z:3860,at:5},
       // ⑧ 메가 점프 + 대시 링 3연속
-      {t:'sign',z:3975,at:0,text:'💫 메가 점프 · 링을 지나 오른쪽 착지'},
+      {t:'sign',z:3975,at:0,text:'⚠ 착지 ▶'},
       {t:'kick',z:4010,at:-4,kind:'mega',w:10,H:3.8},{t:'gap',z0:4036,z1:4082,a:-34,b:34,land:{at:6,w:5,L:80}},
       {t:'ring',z:4052,at:-1.5,h:9},{t:'ring',z:4072,at:4.8,h:8.5},{t:'ring',z:4092,at:7,h:4.8},
       {t:'box',z:4200},
       // ⑨ 두 번째 대각선 고가도로 (오른쪽 → 왼쪽 횡단 · 떨어지면 바로 아랫길!)
-      {t:'sign',z:4235,at:-10,text:'◀ 일반 도로 (가속 패드)'},{t:'sign',z:4235,at:10,text:'고가도로 (대시 링) ▶'},
+      {t:'sign',z:4235,at:-10,text:'◀ 일반 도로'},{t:'sign',z:4235,at:10,text:'고가도로 ▶'},
       {t:'split',z0:4270,z1:4860,at:[],dw:0,widen:9},
       {t:'ledge',bridge:true,at0:11,at1:-11,z0:4310,z1:4810,w:5.6,h:6.8,climb:95},
       {t:'ring',z:4490,at:5.5,h:8.5},{t:'ring',z:4560,at:0,h:8.5},{t:'ring',z:4630,at:-5.5,h:8.5},
@@ -6211,21 +6212,21 @@ const RCOURSES={
     F:[
       {t:'cliff',z0:-60,z1:5500,side:0},
       {t:'box',z:150},
-      {t:'sign',z:180,at:-17,text:'🌈 무지개 뱅크 커브'},
+      {t:'sign',z:180,at:-17,text:''},
       {t:'guard',z0:200,z1:740},
       // ① 첫 별똥별 쿵쿵이 2연속 (좌·우 엇갈림 타이밍!)
-      {t:'sign',z:340,at:0,text:'⭐ 쿵쿵 별똥별 주의!'},
+      {t:'sign',z:340,at:0,text:''},
       {t:'thwomp',z:430,at:-4.8,period:4.0,phase:0,w:4.0},
       {t:'thwomp',z:560,at:4.8,period:4.0,phase:2.0,w:4.0},
       {t:'line',z:760,at:0,n:8,amp:0},
-      {t:'sign',z:790,at:17,text:'↗ 하프파이프! 벽을 타요'},
+      {t:'sign',z:790,at:17,text:''},
       {t:'pipe',z0:820,z1:1130},
       {t:'pad',z:900,at:0},{t:'line',z:960,at:0,n:10,amp:0},{t:'pad',z:1060,at:0},
-      {t:'sign',z:1165,at:-17,text:'⚠ 우주 점프! 별 링 통과'},
+      {t:'sign',z:1165,at:-17,text:'⚠ 착지 ▶'},
       {t:'kick',z:1190,at:-5,kind:'big',w:10,H:2.2},{t:'gap',z0:1214,z1:1252,a:-40,b:40,land:{at:7,w:5,L:70}},
       {t:'ring',z:1234,at:1.5,h:6.4},{t:'ring',z:1256,at:6.5,h:4.8},
       {t:'box',z:1338},
-      {t:'sign',z:1330,at:-24,text:'◀ 난간 있는 길'},{t:'sign',z:1330,at:24,text:'좁은 지름길 · 패드 ▶'},
+      {t:'sign',z:1330,at:-24,text:'◀ 난간길'},{t:'sign',z:1330,at:24,text:'지름길 ▶'},
       {t:'fork',z0:1360,z1:1900,ramp:150,roads:[{o:-26,w:11},{o:18,w:6.5,short:true}]},
       {t:'guard',z0:1360,z1:1900,road:0},
       {t:'thwomp',z:1600,road:0,at:0,period:3.8,phase:0.9,w:4.2},
@@ -6233,31 +6234,31 @@ const RCOURSES={
       {t:'pad',z:1500,road:1,at:0},{t:'pad',z:1640,road:1,at:0},{t:'pad',z:1780,road:1,at:0},
       {t:'box',z:1950},
       // ② 반중력 우주 뱅크 구간 + 공중 별 링 + 별똥별 쿵쿵이!
-      {t:'sign',z:1970,at:0,text:'🌌 반중력 구역! 점프가 가벼워져요'},
+      {t:'sign',z:1970,at:0,text:''},
       {t:'antigrav',z0:1985,z1:2700,g:.48},
       {t:'guard',z0:1975,z1:2700},
       {t:'kick',z:2090,at:0,kind:'nat',w:10},{t:'ring',z:2125,at:0,h:5.6},{t:'ring',z:2165,at:0,h:6.2},
       {t:'thwomp',z:2320,at:-4.6,period:3.8,phase:0.4,w:4.0},
       {t:'thwomp',z:2440,at:4.6,period:3.8,phase:2.3,w:4.0},
       {t:'kick',z:2540,at:0,kind:'spring',w:5.5},{t:'ring',z:2580,at:0,h:7.2},
-      {t:'sign',z:2730,at:17,text:'🌀 커브 하프파이프'},
+      {t:'sign',z:2730,at:17,text:''},
       {t:'pipe',z0:2760,z1:3150},
       {t:'line',z:2800,at:0,n:12,amp:0},
-      {t:'sign',z:3210,at:0,text:'🚀 메가 우주 점프 · 별 링'},
+      {t:'sign',z:3210,at:0,text:'⚠ 착지 ◀'},
       {t:'kick',z:3250,at:6,kind:'mega',w:10,H:3.8},{t:'gap',z0:3276,z1:3322,a:-40,b:40,land:{at:-6,w:5,L:80}},
       {t:'ring',z:3294,at:1.5,h:8.8},{t:'ring',z:3316,at:-4.8,h:7.6},
       {t:'box',z:3425},
-      {t:'sign',z:3430,at:-14,text:'⚠ 난간 없는 외길 · 쿵쿵이'},
+      {t:'sign',z:3430,at:-14,text:'⚠ 난간 없음'},
       {t:'narrow',z0:3470,z1:3800,hw:8},
       {t:'pad',z:3540,at:0},{t:'thwomp',z:3620,at:0,period:3.6,phase:1.2,w:3.8},{t:'pad',z:3690,at:0},{t:'line',z:3560,at:0,n:8,amp:2},
       // ③ 두 번째 반중력 구역 + 파이프
-      {t:'sign',z:3825,at:0,text:'🌌 반중력 스카이 파이프'},
+      {t:'sign',z:3825,at:0,text:''},
       {t:'antigrav',z0:3840,z1:4480,g:.48},
       {t:'guard',z0:3840,z1:4140},
       {t:'kick',z:3950,at:0,kind:'nat',w:10},{t:'ring',z:3990,at:0,h:6.0},{t:'ring',z:4035,at:0,h:6.4},
       {t:'pipe',z0:4180,z1:4480},
       {t:'pad',z:4300,at:0},{t:'line',z:4360,at:0,n:8,amp:0},
-      {t:'box',z:4510},{t:'sign',z:4530,at:-17,text:'🌈 마지막 트윈 뱅크 · 쿵쿵이'},{t:'guard',z0:4545,z1:5120},
+      {t:'box',z:4510},{t:'sign',z:4530,at:-17,text:''},{t:'guard',z0:4545,z1:5120},
       {t:'thwomp',z:4700,at:-4.5,period:3.8,phase:0,w:4.0},{t:'thwomp',z:4840,at:4.5,period:3.8,phase:1.9,w:4.0},
       {t:'pad',z:5080,at:-3},{t:'pad',z:5080,at:3}]}};
 // =====================================================================
@@ -6360,22 +6361,32 @@ const ITEM_LAYOUT={
     {t:'line',z:4700,at:-4.5,n:1,gold:1},{t:'line',z:4840,at:4.5,n:1,gold:1},
     {t:'pad',z:5080,at:-3},{t:'pad',z:5080,at:3}]};
 for(const id in ITEM_LAYOUT){const C=RCOURSES[id];if(C)C.F=C.F.filter(f=>f.t!=='line'&&f.t!=='pad'&&f.t!=='ring').concat(ITEM_LAYOUT[id])}
+for(const id in RCOURSES){const C=RCOURSES[id];if(C&&C.F)C.F=C.F.filter(f=>!(f.t==='sign'&&!f.text))}
+// 별똥별: 길을 가로로 한 줄 꽉 막는 '전체 줄'(떨어질 타이밍을 피해 통과) / 2m 틈만 남기는 '틈 줄'(틈으로 정확히 빠져나가기)
+// W = 도로 반폭, gap = 틈 위치(null = 전체 줄). 별 하나 판정 반폭 = 4×.52+.65 = 2.73m, 간격 ≤5.2m 라 사이로 못 빠짐
+const TH_ROWS={rainbow:[{z:430,W:13,gap:-4.8,period:4,phase:0},{z:560,W:13,gap:null,period:4,phase:2},{z:1600,road:0,W:11,gap:0,period:3.8,phase:.9},
+  {z:2320,W:13,gap:-4.6,period:3.8,phase:.4},{z:2440,W:13,gap:null,period:3.8,phase:2.3},{z:3620,W:8,gap:null,period:3.6,phase:1.2},
+  {z:4700,W:13,gap:-4.5,period:3.8,phase:0},{z:4840,W:13,gap:null,period:3.8,phase:1.9}]};
+function thRowFeats(r,id){const SW=4,CHW=SW*.52+.65,SP=5.2,out=[];const segs=r.gap==null?[[-r.W+2,r.W-2]]:[[-r.W+2,r.gap-1.2-CHW],[r.gap+1.2+CHW,r.W-2]];
+  for(const [a,b] of segs){if(b<a-.01)continue;const n=Math.max(1,Math.ceil((b-a)/SP)+1);for(let i=0;i<n;i++){const at=n===1?(a+b)/2:a+(b-a)*i/(n-1);out.push({t:'thwomp',z:r.z,at:+at.toFixed(2),road:r.road,period:r.period,phase:r.phase,w:SW,row:id,lead:out.length===0,gap:r.gap,full:r.gap==null})}}return out}
+for(const id in TH_ROWS){const C=RCOURSES[id];if(!C)continue;C.F=C.F.filter(f=>f.t!=='thwomp');TH_ROWS[id].forEach((r,i)=>{C.F.push(...thRowFeats(r,i))})}
 for(const id in RCOURSES)RCOURSES[id].len=RSH.COURSE_META[id].len;   // 길이는 서버와 공유하는 값으로 통일
 
 // =====================================================================
 //  멀티 레이스 · 코어 (최적화 룩업 · 곡선 레일 · 고지대 숏컷 · 동굴 · 봇)
 // =====================================================================
 const RTUNE={
-  charRace:{usagi:{maxV:1.02},chiikawa:{maxV:.985,accel:1.2,crashT:1.1}},   // 레이스 보정: 치이카와 = 최고속도는 낮지만 가속·회복이 빠른 가벼운 캐릭터
+  charRace:{usagi:{maxV:1.012,accel:.95},hachiware:{boostK:1.25},chiikawa:{maxV:.99,accel:1.25,crashT:1.1,slipK:1.6,carveK:1.35}},   /* 우사기 = 최고속도+대시 · 하치와레 = 모든 부스트 1.25배 길게 · 치이카와 = 가속·조향, 슬립스트림 1.6배·카빙 부스트 1.35배 빨리 충전 */   // 레이스 보정: 치이카와 = 최고속도는 낮지만 가속·회복이 빠른 가벼운 캐릭터
   iceSlip:1.3,springVy:8.5,   // 빙판 미끄러짐(작을수록 더 미끄러움) · 스프링 발판 위로 튀는 속도
-  airTurn:.3,airMaxDeg:8,airSpinK:1,   // 레이스 공중: 조향 속도(rad/s) · 점프 순간 방향에서 최대로 꺾을 수 있는 각도(°) · 스핀 속도 배율
+  airTurn:.8,airMaxDeg:13,airSpinK:1,   // 레이스 공중: 조향 속도(rad/s) · 점프 순간 방향에서 최대로 꺾을 수 있는 각도(°) · 스핀 속도 배율
   voidFall:.55,   // 길 옆 허공에 이만큼 떠 있으면 추락
   bankK:125,bankPull:.3,wallPull:1.15,rollK:.8,pipeAirMax:8.5,
   carStat:.6,          // 레이스에서는 캐릭터 능력 차이를 60%만 반영 (패시브는 그대로)
   startV:8,            // GO 순간 출발 속도(m/s)
-  startWin:.45,        // GO 직전 이 시간(초) 안에 점프를 누르면 스타트 부스트
-  rubber:{acc:[0,.6,1.2,1.8],cap:[0,.01,.02,.03],gap:[15,150]},   // 순위별 가속 보정(1등 없음)
-  boost:{broc:[3,.14,14],pad:[1.2,.12,12],start:[1.5,.12,12],grind:[1.4,.12,13],carrot:[.8,.07,8]},   // [시간, 최고속도 +, 가속(m/s²)]
+  startWin:.6,        // GO 직전 이 시간(초) 안에 점프를 누르면 스타트 부스트
+  rubber:{acc:3,cap:.065,gap:[20,170]},   // 1등과의 거리 [시작, 최대] m → 최고속도 +cap · 가속 +acc (선두는 0)   // 순위별 가속 보정(1등 없음)
+  boost:{broc:[3,.14,14],pad:[1.2,.12,12],start:[2.2,.2,24],grind:[1.4,.12,13],carrot:[.8,.07,8],slip:[1.6,.11,13],grav:[.8,.05,8]},
+  slip:{d0:3,d1:32,dx:2.2,t:1.15,cap:.03},agDrag:0,agBoostAir:0,   // 반중력 공중 공기저항 감소율 · 공중 부스트 가속 (0 = 끔; 착지 부스트만으로 점프가 약 6% 이득)   // 슬립스트림: 앞 주자 3~32m 뒤·좌우 2.2m 안에서 1.15초 따라가면 부스트 (따라가는 동안 최고속도 +3%)   // [시간, 최고속도 +, 가속(m/s²)]
   shield:8,ball:5.5,ballK:1.55,ballR:3.1,rev:4,slide:1.5,slideV:.85,spin:1.2,ghostHit:.6,cloud:{t:3,k:.72,v:85},
   ghost:{v0:16,acc:30,vmax:78,turn:14,life:9,dodgeH:.75},
   puddleR:1.9,puddleLife:30,boxR:2.2,roulette:1.1};
@@ -6509,14 +6520,27 @@ function raceHold(dt){const s=game;if(s.fallT>0){s.fallT-=dt;s.vy-=CFG.g*dt;s.py
   RACE.cd-=dt;s.v=0;s.vd=0;s.py=baseY(s.z);updateCamera(dt);
   if(RACE.cd<=0)raceGo();return RACE.phase==='count'}
 function raceGo(){const s=game;RACE.phase='run';RACE.t=0;s.v=RTUNE.startV;s.vd=s.v;s.runT=0;
-  const p=RACE.startPress;if(p!=null&&p<=RTUNE.startWin){raceBoost('start');popup('🚀 퍼펙트 스타트!','#ffe066','sys');buzz([20,30,20])}
-  else if(p!=null&&p>1.2)popup('너무 빨리 눌렀어요','#cfe8ff');
-  sfx('cp');for(const r of RACE.racers.values())if(r.bot)r.v=RTUNE.startV+(Math.random()<.45?5:0)}
+  const p=RACE.startPress;
+  if(p!=null&&p<=.3){s.v=s.vd=18;raceBoost('start');s.startFx=1.6;s.startLv=2;s.flash=.35;popup('🚀 퍼펙트 스타트!!','#ffe066','sys');buzz([30,30,50])}   // GO 0.3초 전 이내: 최대 부스트
+  else if(p!=null&&p<=RTUNE.startWin){s.v=s.vd=12;raceBoost('start',.45);s.startFx=1;s.startLv=1;popup('🚀 굿 스타트!','#ffe9a8','sys');buzz([20,30,20])}   // 0.6초 전 이내: 약한 부스트
+  else if(p!=null&&p>1.0){s.v=s.vd=2;s.wobble=.7;s.wobbleK=.7;popup('삐끗! 너무 빨리 눌렀어요','#ffd2c4','sys')}   // 1초 넘게 일찍: 출발 지연
+  sfx('cp');for(const r of RACE.racers.values())if(r.bot){const q=Math.random();r.v=q<.3?18:q<.7?12:RTUNE.startV;if(q<.7)botBoost(r,'start',q<.3?1:.45)}}
+// 슬립스트림: 앞 주자 바로 뒤를 따라가면 게이지가 차고, 다 차면 부스트 (아이템 없이 추월하는 수단)
+function slipTarget(o,id){const S=RTUNE.slip;for(const r of RACE.racers.values()){if(r.id===id||r.fin)continue;const d=r.z-o.z;if(d<S.d0||d>S.d1)continue;if(Math.abs(r.x-o.x)<S.dx+d*.03)return r}return null}
+function raceSlip(dt){const s=game,S=RTUNE.slip;if(RACE.phase!=='run'||s.finished||s.ball>0||s.hitTime>=0){s.slipG=0;s.slipOn=0;return}
+  const r=!s.air&&s.v>15?slipTarget(s,RACE.myId):null;
+  if(r){s.slipG=Math.min(1,(s.slipG||0)+dt*(CH.slipK||1)/S.t);s.slipOn=Math.min(1,(s.slipOn||0)+dt*4)}else{s.slipG=Math.max(0,(s.slipG||0)-dt*.7);s.slipOn=Math.max(0,(s.slipOn||0)-dt*3)}
+  if(s.slipG>=1){s.slipG=0;raceBoost('slip');s.slipFlash=.5}if(s.slipFlash>0)s.slipFlash-=dt}
+function botSlip(b,dt){const S=RTUNE.slip;if(b.fin||b.ballT>0||b.spinT>0){b.slipG=0;b.slipOn=0;return}const r=!b.air&&b.v>15?slipTarget(b,b.id):null;
+  if(r){b.slipG=Math.min(1,(b.slipG||0)+dt*((b.rc&&b.rc.slipK)||1)/S.t);b.slipOn=Math.min(1,(b.slipOn||0)+dt*4)}else{b.slipG=Math.max(0,(b.slipG||0)-dt*.7);b.slipOn=Math.max(0,(b.slipOn||0)-dt*3)}
+  if(b.slipG>=1){b.slipG=0;botBoost(b,'slip')}}
+// 좌우 반전이 끝나는 순간 알려줌
+function raceRevWatch(){const s=game;if(s.revT>0)s._revOn=1;else if(s._revOn){s._revOn=0;if(RACE.phase==='run'&&!s.finished)popup('✅ 좌우 원래대로','#bff7c0','sys')}}
 function raceStartPress(){if(RACE.startPress==null)RACE.startPress=Math.max(0,RACE.cd)}
 function raceTick(dt){const s=game,R=RACE.R;if(!R)return;
   if(RACE.phase==='run'||RACE.phase==='done'){RACE.t+=dt;if(!s.finished)s.runT=RACE.t}
   netTick(dt);
-  for(const k of ['boostT','revT','spinT','slideT','wobT','shieldT','ball','cloudT'])if(s[k]>0)s[k]=Math.max(0,s[k]-dt);
+  for(const k of ['boostT','revT','spinT','slideT','wobT','shieldT','ball','cloudT','startFx'])if(s[k]>0)s[k]=Math.max(0,s[k]-dt);raceSlip(dt);raceRevWatch();
   if(s.spinT>0)s.spinVis+=900*dt*Math.min(1,s.spinT/.4);else if(s.spinVis){s.spinVis=0}
   if(RACE.roul>0){RACE.roul-=dt;if(RACE.roul<=0){if(RACE.pend){RACE.item=RACE.pend;RACE.pend=null;sfx('pick',2)}else RACE.roul=.05}}
   // 동굴 진입 분위기 (플레이어가 동굴 안에 있는지 체크)
@@ -6525,7 +6549,7 @@ function raceTick(dt){const s=game,R=RACE.R;if(!R)return;
   // 반중력 구역 (우주 맵)
   {let ag=0;for(let i=0;i<(R.antigravs||[]).length;i++){const A=R.antigravs[i];ag=Math.max(ag,rRamp(s.z,A.z0-20,A.z0+18,A.z1-18,A.z1+20))}
     s.agK=lerp(s.agK||0,ag,1-Math.exp(-dt*7));
-    if(ag>.35&&!s._agMsg){s._agMsg=1;popup('🌌 반중력 구역! 점프가 가벼워져요','#9ef4ff','sys');sfx('cp')}else if(ag<.05)s._agMsg=0}
+    if(ag>.35&&!s._agMsg){s._agMsg=1;0;sfx('cp')}else if(ag<.05)s._agMsg=0}
   // 돌풍 구간
   {let k=0,dir=1;for(const w of R.winds){const kk=rRamp(s.z,w.z0,w.z0+70,w.z1-70,w.z1);if(kk>k){k=kk;dir=w.dir*(w.flip&&s.z>(w.z0+w.z1)/2?-1:1)}}
     const gust=.5+.5*Math.sin(s.time*.83)*Math.sin(s.time*.31+1.3);s.wind=dir*k*(.55+.45*gust);s.windDir=dir;s.windK=k;
@@ -6541,14 +6565,15 @@ function raceTick(dt){const s=game,R=RACE.R;if(!R)return;
 // 후미 보정만 유지 (슬립스트림 제거!)
 function raceCatchup(){const s=game;let lead=s.z;for(const r of RACE.racers.values())if(r.z>lead)lead=r.z;
   const rb=rubberOf(RACE.racers.get(RACE.myId),lead-s.z);s.rbK=s.finished?0:rb.cap;s.rbA=s.finished?0:rb.acc}
-function rubberOf(r,gap){const B=RTUNE.rubber,n=RACE.racers.size,rk=Math.max(1,RACE.order.indexOf(r)+1),b=RSH.rankBucket(rk,n),k=clamp((gap-B.gap[0])/(B.gap[1]-B.gap[0]),0,1);return{acc:B.acc[b]*k,cap:B.cap[b]*k}}
-function raceBoost(kind,mul){raceBoostFx(kind,kind==='broc'||kind==='start'||(mul||1)>1.2);const s=game,[t,cap,a]=RTUNE.boost[kind],m=mul||1;s.boostT=Math.max(s.boostT,t*m);s.boostCap=Math.max(s.boostT>0?s.boostCap:0,cap*Math.min(1,.5+.5*m));s.boostA=Math.max(s.boostT>0?s.boostA:0,a*m);s.capK=Math.max(s.capK,1+s.boostCap*.6)}
+function rubberOf(r,gap){const B=RTUNE.rubber,k=clamp((gap-B.gap[0])/(B.gap[1]-B.gap[0]),0,1);return{acc:B.acc*k,cap:B.cap*k}}
+function raceBoost(kind,mul){raceBoostFx(kind,kind==='broc'||kind==='start'||(mul||1)>1.2);const s=game,[t,cap,a]=RTUNE.boost[kind],m=mul||1;s.boostT=Math.max(s.boostT,t*m*(CH.boostK||1));s.boostCap=Math.max(s.boostT>0?s.boostCap:0,cap*Math.min(1,.5+.5*m));s.boostA=Math.max(s.boostT>0?s.boostA:0,a*m);s.capK=Math.max(s.capK,1+s.boostCap*.6)}
 function raceSteer(st){const s=game;if(RACE.phase==='count')return 0;if(s.spinT>0||s.slideT>0)return 0;if(s.wobT>0)st*=.35;if(s.revT>0&&!s.grindR)st=-st;if(s.ball>0)st*=.5;return st}
-function raceAccel(h){const s=game;let a=0;if(s.boostT>0&&!s.air)a+=s.boostA*Math.min(1,s.boostT/.3+.25);if(s.ball>0){a+=34;const c0=pisteCX(s.z);let rr=null,rd=1e9;for(const r of raceRoads(s.z)){const d=Math.abs(s.x-c0-r.o);if(d<rd){rd=d;rr=r}}const cx=c0+rr.o;if(Math.abs(s.steer)<.2)s.x=lerp(s.x,cx,1-Math.exp(-h*2.6));s.heading*=Math.exp(-h*3.2)}
+function raceAccel(h){const s=game;let a=0;if(s.startFx>0&&s.scr)for(let i=0;i<(s.startLv>1?3:2);i++)s.sparks.push({x:s.scr.x+rand(-16,16)*s.scr.s/CFG.rigScale*.012,y:s.scr.y+rand(0,8),vx:rand(-90,90),vy:rand(120,300),life:rand(.25,.5),col:Math.random()<.5?'#ff7a2f':'#ffd23f',star:i===0,sz:rand(6,10)});
+  if(s.boostT>0&&(!s.air||(RTUNE.agBoostAir&&(s.agK||0)>.3)))a+=s.boostA*Math.min(1,s.boostT/.3+.25);if(s.ball>0){a+=34;const c0=pisteCX(s.z);let rr=null,rd=1e9;for(const r of raceRoads(s.z)){const d=Math.abs(s.x-c0-r.o);if(d<rd){rd=d;rr=r}}const cx=c0+rr.o;if(Math.abs(s.steer)<.2)s.x=lerp(s.x,cx,1-Math.exp(-h*2.6));s.heading*=Math.exp(-h*3.2)}
   if(s.rbA>0&&!s.air)a+=s.rbA;if(s.cloudT>0){const tv=CFG.maxSpeed*RTUNE.cloud.k;if(s.v>tv)a-=(s.v-tv)*1.6}if(s.spinT>0)a-=s.v*1.1;if(s.slideT>0){a-=1.5;s.heading+=Math.sin(s.time*7)*.6*h}
   if(s.boostT>0&&s.scr&&Math.random()<.5)s.sparks.push({x:s.scr.x+rand(-30,30)*s.scr.s,y:s.scr.y+rand(-6,4),vx:rand(-60,60),vy:rand(30,100),life:.3,col:RACE._bcol||'#ffcf5a'});
   return a}
-function raceCap(){const s=game,tgt=1+(s.boostT>0?s.boostCap:0)+s.rbK+(s.ball>0?RTUNE.ballK-1:0)+(s.grindR?.08:0);
+function raceCap(){const s=game,tgt=1+(s.boostT>0?s.boostCap:0)+RTUNE.slip.cap*(s.slipOn||0)+s.rbK+(s.ball>0?RTUNE.ballK-1:0)+(s.grindR?.08:0);
   s.capK=tgt>=s.capK?tgt:Math.max(tgt,s.capK-.22*(1/120));return s.capK}
 function raceSafeX(z,x){const c=pisteCX(z);let best=null,bd=1e9;for(const r of raceRoads(z))for(let dx=-r.w+2.5;dx<=r.w-2.5;dx+=1.5){const xx=c+r.o+dx;if(raceDrop(z,xx)||raceDrop(z+10,xx)||treeNear(z,xx,1.6)||treeNear(z+8,xx,1.6)||kickerAt(z,xx))continue;const d=Math.abs(xx-x)+Math.abs(dx)*.7;   /* 재출발은 길 가운데 쪽 우선 */if(d<bd){bd=d;best=xx}}return best}
 function raceRecoverX(){const s=game;if(surfAt(s.z,s.x)!==2&&!treeNear(s.z,s.x,1.4)&&!raceDrop(s.z,s.x))return;const x=raceSafeX(s.z,s.x);if(x!=null)s.x=x}
@@ -6581,7 +6606,7 @@ function raceCollect(it){const s=game;it.got=true;const v=runGain(it.gold?3:1);s
 function raceEvents(){const s=game;if(RACE.phase!=='run')return;
   for(const e of s.ev){
     if(e.t==='land'&&e.clean){const k=clamp(Math.min((e.spin||0)/360*.22,.33)+((e.backs||0)+(e.corks||0))*.38+(e.grab?.2:0)+Math.min(.18,Math.max(0,(e.airT||0)-.6)*.06),0,1);   // 체공만으론 작은 부스트, 트릭을 넣어야 큰 부스트
-      if(k>=.15||(e.airT||0)>1){const m=Math.max(.2,k);s.boostT=Math.max(s.boostT,.45+.75*m);s.boostCap=Math.max(s.boostCap,.06+.08*m);s.boostA=Math.max(s.boostA,8+10*m);s.capK=Math.max(s.capK,1+s.boostCap*.6);raceBoostFx('trick',m>.6);popup(m>.6?'🔥 트릭 부스트!!':'✨ 트릭 부스트','#bfe9ff')}}
+      if(k>=.15||(e.airT||0)>1){const m=Math.max(.2,k);s.boostT=Math.max(s.boostT,(.6+1.0*m)*(CH.boostK||1));s.boostCap=Math.max(s.boostCap,.07+.10*m);s.boostA=Math.max(s.boostA,9+12*m);s.capK=Math.max(s.capK,1+s.boostCap*.6);raceBoostFx('trick',m>.6);popup(m>.6?'🔥 트릭 부스트!!':'✨ 트릭 부스트','#bfe9ff')}}
     else if(e.t==='grind'){raceBoost('grind',e.perfect?1.4:1);popup(e.perfect?'🌟 퍼펙트 그라인드 부스트!':'✨ 그라인드 부스트','#ffe066')}}}
 function raceFinishMe(){const s=game;s.finished=true;s.finishT=RACE.t;s.jHeld=false;s.charge=0;const me=RACE.racers.get(RACE.myId);
   if(me){me.fin=true;me.finT=RACE.t}const place=RACE.order.filter(r=>r.fin&&r.id!==RACE.myId).length+1;
@@ -6599,7 +6624,7 @@ function raceUseItem(){const s=game;if(RACE.phase!=='run'||!RACE.item||s.finishe
 function applyUse(from,ev){const s=game,mine=from===RACE.myId,r=RACE.racers.get(from),nm=r?r.name:'누군가',k=ev.k;
   if(k==='broc'){if(mine){raceBoost('broc');popup('🥦 브로콜리 부스트!','#c6f5a8')}else if(r&&r.bot)botBoost(r,'broc')}
   else if(k==='wall'){if(mine){s.shieldT=RTUNE.shield;popup('🛡 눈 방벽!','#cfe8ff')}else if(r)r.shieldT=RTUNE.shield}
-  else if(k==='ball'){if(mine){s.ball=RTUNE.ball;s.invT=RTUNE.ball;s.ballHit=new Set();s.v=Math.max(s.v,CFG.maxSpeed*1.32);raceBoostFx('ball',true);popup('☃️ 거대 눈덩이 돌진!! (무적)','#ffffff','sys');buzz([40,30,50])}else if(r){r.ballT=RTUNE.ball;if(r.bot)r.v=Math.max(r.v,(RACE.R?RACE.R.C.maxSpeed:46)*1.35);popup('☃️ '+nm+' 거대 눈덩이 돌진!','#e8f4ff','sys')}}
+  else if(k==='ball'){if(mine){s.ball=RTUNE.ball;s.invT=RTUNE.ball;s.ballHit=new Set();s.v=Math.max(s.v,CFG.maxSpeed*1.32);raceBoostFx('ball',true);popup('☃️ 거대 눈덩이 돌진!! (무적)','#ffffff','sys');buzz([40,30,50])}else if(r){r.ballT=RTUNE.ball;if(r.bot)r.v=Math.max(r.v,(RACE.R?RACE.R.C.maxSpeed:46)*1.35);0}}
   else if(k==='ghost'){RACE.projs.push({from,tg:ev.tg,z:ev.z+2,x:ev.x,y:1,v:Math.max(ev.v||20,18)+RTUNE.ghost.v0,t:0});if(!mine&&ev.tg===RACE.myId)popup('👻 유령보드가 날 노려요! 점프!','#e8d8ff','sys');else if(mine)popup('👻 유령보드 발사!','#e8d8ff')}
   else if(k==='ice'){RACE.puddles.push({owner:from,z:ev.z-4,x:ev.x,t:0});if(mine)popup('🧊 얼음 웅덩이 설치','#cfe8ff')}
   else if(k==='cloud'){RACE.projs.push({k:'cloud',from,tg:ev.tg,z:ev.z+3,x:ev.x,y:6,v:Math.max(ev.v||20,20)+RTUNE.cloud.v*.4,t:0});const T=ev.tg&&RACE.racers.get(ev.tg);
@@ -6611,7 +6636,7 @@ function raceHitMe(kind,by){const s=game,r=RACE.racers.get(by),nm=r?r.name:'';if
   if(CH.guard&&!(s.guardT>0)){s.guardT=CH.guard;s.wobble=.5;s.wobbleK=.6;popup('🛡 꿋꿋 가드!','#cfe8ff');s.ev.push({t:'guard'});return}
   if(kind==='ghost'){s.v*=RTUNE.ghostHit;s.wobble=1;s.wobbleK=1;s.wobT=1;s.flash=.4;popup('👻 '+nm+'의 유령보드에 맞았어요','#e8d8ff');sfx('land',10);buzz([40,30,40])}
   else if(kind==='ball'){s.spinT=RTUNE.spin;s.flash=.5;s.boostT=0;popup('☃️ 눈덩이에 휩쓸렸어요!','#ffd2c4');sfx('crash');buzz([60,40,80])}
-  else if(kind==='q'){s.revT=RTUNE.rev;popup('❓ 좌우 반전 '+RTUNE.rev+'초!','#ffe066','sys');sfx('rank')}
+  else if(kind==='q'){s.revT=RTUNE.rev;sfx('rank')}
   else if(kind==='ice'){s.slideT=RTUNE.slide;s.v*=RTUNE.slideV;popup('🧊 미끌!','#cfe8ff');sfx('edge')}
   else if(kind==='cloud'){s.cloudT=RTUNE.cloud.t;s.boostT=0;popup('🌨️ 폭설 구름에 갇혔어요!','#e8f4ff','sys');sfx('crash')}
   s.dashT=0;if(RACE.online)netSend({t:'hit',by,k:kind})}
@@ -6679,15 +6704,15 @@ function botTargetX(b,z){b._preJ=false;const R=RACE.R,c=pisteCX(z),hw=raceHW(z);
   for(const H of R.hidden)if(b.hid[H.idx]&&z>H.z0-50&&z<H.z1-8){t=H.side*(raceHW(z)+H.in+H.w/2);break}
   for(const p of R.pads)if(!p.h&&p.z>z-6&&p.z<z+40&&Math.abs(p.x0-t)<7){t=p.x0;break}
   for(const P of RACE.puddles)if(b.avoid&&P.z>b.z&&P.z<b.z+30&&Math.abs(P.x-(c+t))<2.6)t+=(P.x>c+t?-3.2:3.2);
-  if(R.thwomps&&R.thwomps.length)for(let i=0;i<R.thwomps.length;i++){const th=R.thwomps[i];if(th.z>b.z+2&&th.z<b.z+58){const eta=(th.z-b.z)/Math.max(12,b.v),st=thwompState(th,RACE.t+eta*.65);if(st.state!=='hover'){const tx=featAt(th,th.z),tw=(th.w||4)*.62+1.2;if(Math.abs(t-tx)<tw)t+=(t>=tx?tw+.8:-(tw+.8))}}}
+  if(R.thwomps&&R.thwomps.length)for(let i=0;i<R.thwomps.length;i++){const th=R.thwomps[i];if(th.z>b.z+2&&th.z<b.z+58){const eta=(th.z-b.z)/Math.max(12,b.v),st=thwompState(th,RACE.t+eta*.65);if(th.row!=null){if(th.lead&&!th.full&&st.state!=='hover')t=featAt({at:th.gap,road:th.road},th.z)}else if(st.state!=='hover'){const tx=featAt(th,th.z),tw=(th.w||4)*.62+1.2;if(Math.abs(t-tx)<tw)t+=(t>=tx?tw+.8:-(tw+.8))}}}
   if(!hiddenAt(z,t<0?-1:1)||Math.abs(t)<hw)t=clamp(t,-hw+2,hw-2);
   if(R.cliffs.some(Cf=>z>=Cf.z0-30&&z<=Cf.z1))t=clamp(t,-hw+3,hw-3);
   for(const G of R.gaps)if(!G.ext&&z>G.z0-70&&z<G.z1&&raceDrop(G.z0+1,c+t)){let k=null,kd=1e9;for(const q of R.kickList)if(q.z<G.z0&&q.z>G.z0-60&&q.w>=6&&Math.abs(q.x-(c+t))<Math.max(q.w/2+6,G.land?30:0)&&Math.abs(q.x-(c+t))<kd){kd=Math.abs(q.x-(c+t));k=q}if(k)t=k.x-c;else{let best=t,bd=1e9;for(let o=-hw+2;o<=hw-2;o+=2)if(!raceDrop(G.z0+1,c+o)&&Math.abs(o-t)<bd){bd=Math.abs(o-t);best=o}t=best}}
   let x=c+t;if(treeNear(z,x,1.8)){for(const o of [2.5,-2.5,5,-5,8,-8])if(!treeNear(z,x+o,1.8)){x+=o;break}}
   return x}
 function botCap(b){const R=RACE.R,me=RACE.racers.get(RACE.myId),lead=RACE.order.length?RACE.order[0].z:b.z,gap=lead-b.z,rb=rubberOf(b,gap);b.rbA=rb.acc;
-  let k=1+(b.boostT>0?b.boostCap:0)+rb.cap+(b.ballT>0?RTUNE.ballK-1:0);
-  if(me&&!me.fin){const d=b.z-me.z;k*=d>100?lerp(1,.93,clamp((d-100)/150,0,1)):d<-100?lerp(1,1.05,clamp((-d-100)/150,0,1)):1}return k}
+  let k=1+(b.boostT>0?b.boostCap:0)+RTUNE.slip.cap*(b.slipOn||0)+rb.cap+(b.ballT>0?RTUNE.ballK-1:0);
+  return k}
 function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   for(const k of ['boostT','spinT','revT','slideT','wobT','shieldT','ballT','hit','cloudT'])if(b[k]>0)b[k]=Math.max(0,b[k]-dt);
   if(RACE.phase==='count'){b.py=baseY(b.z);botSync(b,dt);return}
@@ -6695,11 +6720,11 @@ function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   if(b.ballT>0&&raceDrop(b.z,b.x)>0){const by=baseY(b.z)+.2;if(b.py<by){b.py=by;b.vy=Math.max(b.vy,-baseSlope(b.z)*b.v)}b.voidT=0}
   else{b.voidT=(b.air&&raceDrop(b.z,b.x)>0&&!raceInGap(b.z))?(b.voidT||0)+dt:0;
   if((b.air&&b.py<baseY(b.z)-2.2&&raceDrop(b.z,b.x))||b.voidT>RTUNE.voidFall*raceDiff().vf){b.voidT=0;b.fallT=1.5;b.boostT=0;b.ballT=0;botSync(b,dt);return}}
-  const maxV=R.C.maxSpeed*raceDiff().bot*(CHARS[b.char]?1+(CHARS[b.char].maxV-1)*RTUNE.carStat:1);
+  const rc=b.rc||(b.rc=raceChar(b.char)),maxV=R.C.maxSpeed*raceDiff().bot*rc.maxV;botSlip(b,dt);
   if(b.fin){b.v=Math.max(0,b.v-8*dt)}
   else if(b.spinT>0){b.v*=Math.exp(-dt*1.4)}
   else if(b.ballT>0){const tgt=R.C.maxSpeed*RTUNE.ballK;b.capK=Math.max(b.capK,RTUNE.ballK);b.v+=clamp(tgt-b.v,-10*dt,32*dt)}
-  else{b.capK=Math.max(botCap(b),b.capK-.22*dt);const tgt=maxV*b.skill*b.capK*(b.revT>0?.93:1)*(b.cloudT>0?RTUNE.cloud.k:1)*(surfAt(b.z,b.x)===2?.8:1);b.v+=clamp(tgt-b.v,-10*dt,(b.air?0:(b.boostT>0?11:6.5)+(b.rbA||0))*dt)}
+  else{b.capK=Math.max(botCap(b),b.capK-.22*dt);const tgt=maxV*b.skill*b.capK*(b.revT>0?.93:1)*botThwK(b)*(b.cloudT>0?RTUNE.cloud.k:1)*(surfAt(b.z,b.x)===2?.8:1);b.v+=clamp(tgt-b.v,-10*dt,(b.air?0:(b.boostT>0?11:6.5)+(b.rbA||0))*dt)}
   b.z+=b.v*Math.cos(b.heading)*dt;
   // 조향 타겟은 0.08초마다 갱신 (프레임당 봇 3명×treeNear 중복 제거)
   if(!b.grindR){b.txT-=dt;if(b.txT<=0){b.txT=.08;b.tx=botTargetX(b,b.z+Math.max(14,b.v*.55))}
@@ -6711,7 +6736,7 @@ function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   // 수직: 지면·고지대 추적 + 립/숏컷 점프
   const gy=b.grindR?baseY(b.z)+RAIL.h:botGround(b.z,b.x,b.py);
   if(b.air){b.vy-=CFG.g*raceGravK(b.z)*dt;b.py+=b.vy*dt;b.airT+=dt;b.spin+=clamp(b.spinTgt-b.spin,-560*dt,560*dt);
-    if(b.py<=gy){b.air=false;b.py=gy;const clean=Math.abs(b.spin-b.spinTgt)<20;g.yawBase+=b.spin;b.spin=0;if(clean&&(b.spinTgt||b.airT>1))botBoost(b,'trick',clamp(.3+Math.abs(b.spinTgt)/1080,.3,1));b.spinTgt=0;g.landT=.28}}
+    if(b.py<=gy){b.air=false;b.py=gy;if(b.airT>=.6&&isAntiGravZ(b.z)>.3)botBoost(b,'grav');const clean=Math.abs(b.spin-b.spinTgt)<20;g.yawBase+=b.spin;b.spin=0;if(clean&&(b.spinTgt||b.airT>1))botBoost(b,'trick',clamp(.3+Math.abs(b.spinTgt)/1080,.3,1));b.spinTgt=0;g.landT=.28}}
   else{const vyG=(gy-b.py)/dt;if(vyG<b.vy-CFG.g*dt*2.3&&b.v>8&&!b.grindR){b.air=true;b.airT=0;
       const kPrev=R.kickList.find(k=>prevZ>=k.z&&prevZ<=k.z+k.L&&Math.abs(b.x-k.x)<=k.w/2);
       const scPop=kPrev&&kPrev.spring?RTUNE.springVy:kPrev&&kPrev.shortcut&&(Math.random()<b.skill*.8)?4.0:(Math.random()<.6?2.2:0);
@@ -6732,7 +6757,9 @@ function botUpdate(b,dt){const R=RACE.R,g=b.g,prevZ=b.z;g.time+=dt;
   botSync(b,dt)}
 function botUseDelay(k){return k==='broc'||k==='ball'||k==='cloud'?rand(.3,1.2):k==='wall'?rand(2,6):k==='ghost'?rand(.5,2):k==='ice'?rand(.8,4):rand(1,3.5)}
 function botUse(b){const k=b.item;if(k==='ghost'&&!targetAhead(b.z,b.id)){b.useAt+=1;return}if(k==='cloud'&&!leaderOf(b.id)){b.useAt+=1;return}b.item=null;const t=k==='ghost'?targetAhead(b.z,b.id):k==='cloud'?leaderOf(b.id):null;applyUse(b.id,{k,z:b.z,x:b.x,tg:t?t.id:null,v:b.v})}
-function botBoost(b,kind,m){if(kind==='broc'){b.boostT=3;b.boostCap=.14}else if(kind==='pad'){b.boostT=1.2;b.boostCap=.12}else if(kind==='grind'){b.boostT=.9;b.boostCap=.1}else{b.boostT=.3+.5*(m||.3);b.boostCap=.05+.07*(m||.3)}b.capK=Math.max(b.capK,1+b.boostCap*.6)}
+function botBoost(b,kind,m){const bk=(b.rc||(b.rc=raceChar(b.char))).boostK||1;botBoost0(b,kind,m);b.boostT*=bk}
+function botThwK(b){const T=RACE.R.thwomps;if(!T||!T.length)return 1;for(let i=0;i<T.length;i++){const th=T[i];if(!th.lead||!th.full||th.z<b.z+6||th.z>b.z+70)continue;const st=thwompState(th,RACE.t+(th.z-b.z)/Math.max(12,b.v));if(st.h<2.6)return .7}return 1}
+function botBoost0(b,kind,m){if(kind==='start'){b.boostT=2.2*(m||1);b.boostCap=.2*Math.min(1,.5+.5*(m||1))}else if(kind==='slip'){b.boostT=1.6;b.boostCap=.11}else if(kind==='grav'){b.boostT=.8;b.boostCap=.05}else if(kind==='broc'){b.boostT=3;b.boostCap=.14}else if(kind==='pad'){b.boostT=1.2;b.boostCap=.12}else if(kind==='grind'){b.boostT=.9;b.boostCap=.1}else{b.boostT=.3+.5*(m||.3);b.boostCap=.05+.07*(m||.3)}b.capK=Math.max(b.capK,1+b.boostCap*.6)}
 function botHit(b,kind,by){if(b.fin||b.ballT>0||b.grindR)return;if(b.shieldT>0){b.shieldT=0;return}if(CHARS[b.char]&&CHARS[b.char].guard&&!(b.guardT>0)){b.guardT=22;return}
   if(kind==='ghost'){if(Math.random()<.22){b.air=true;b.airT=0;b.vy=-baseSlope(b.z)*b.v+4.5;b.spinTgt=0;return}b.v*=RTUNE.ghostHit;b.wobT=1}
   else if(kind==='ball'){b.spinT=RTUNE.spin;b.boostT=0}else if(kind==='q')b.revT=RTUNE.rev;else if(kind==='ice'){b.slideT=RTUNE.slide;b.v*=RTUNE.slideV}else if(kind==='cloud'){b.cloudT=RTUNE.cloud.t;b.boostT=0}
@@ -6765,13 +6792,15 @@ function raceSfx(type,amt){const a=SFX.a;if(!a||SFX.muted)return;const t=a.curre
   else if(type==='fall'){tone(700,120,.9,.18,'sine');noise(.8,'lowpass',1200,200,.3)}}
 function raceBoostFx(kind,strong){const s=game,col=BCOL[kind]||'#ffe066';RACE._bcol=col;s.bfx=1;s.bfxCol=col;raceSfx('boost',strong?1.15:.8);buzz(strong?[25,20,25]:18);
   if(s.scr)for(let i=0;i<(strong?26:14);i++){const a=Math.PI*(.15+.7*Math.random()),sp=rand(120,320);s.sparks.push({x:s.scr.x+rand(-30,30),y:s.scr.y-10,vx:Math.cos(a)*sp*(Math.random()<.5?-1:1),vy:Math.sin(a)*sp*.4+60,life:rand(.35,.65),col:Math.random()<.6?col:'#fff8cc',star:i%2===0,sz:rand(5,9)})}}
-function raceFov(){const s=game;s.bvis=lerp(s.bvis||0,(s.boostT>0||s.ball>0)?1:0,.08);return 1-.075*s.bvis}
-const CARVE={edge:22,minV:16,t1:.85,t2:1.7,b1:[.55,.06,9],b2:[.95,.09,12]};
-function raceCarve(dt){const s=game;if(RACE.phase!=='run'||s.finished){s.dcT=0;s.dcLv=0;return}
-  const deep=!s.air&&!s.grindR&&s.hitTime<0&&s.spinT<=0&&s.slideT<=0&&s.ball<=0&&Math.abs(s.edge)>CARVE.edge&&s.v>CARVE.minV,side=Math.sign(s.edge);
-  if(deep&&(!s.dcT||s.dcSide===side)){s.dcSide=side;s.dcT=(s.dcT||0)+dt;const lv=s.dcT>=CARVE.t2?2:s.dcT>=CARVE.t1?1:0;if(lv>(s.dcLv||0)){s.dcLv=lv;raceSfx('charge',lv)}
+function raceFov(){const s=game;s.bvis=lerp(s.bvis||0,(s.boostT>0||s.ball>0)?1:0,.08);return 1-.075*s.bvis-.07*Math.min(1,(s.startFx||0)*1.2)}
+const CARVE={edge:14,full:28,minV:14,t1:.6,t2:1.3,gap:.22,b1:[.5,.05,8],b2:[.9,.08,11]};   // 카빙 충전: 엣지 각(°) · 깊게 기울이면 충전 최대 속도 · 1단/2단 충전 시간 · 보드를 펴고 이만큼 지나면 발사
+function raceCarve(dt){const s=game;if(RACE.phase!=='run'||s.finished){s.dcT=0;s.dcLv=0;s.dcOff=0;return}
+  if(s.air)return;
+  const ok=!s.grindR&&s.hitTime<0&&s.spinT<=0&&s.slideT<=0&&s.ball<=0&&s.v>CARVE.minV,e=Math.abs(s.edge),side=Math.sign(s.edge);
+  if(!ok){if(s.dcT){s.dcT=0;s.dcLv=0;s.dcOff=0}return}
+  if(e>CARVE.edge){s.dcSide=side;s.dcOff=0;s.dcT=(s.dcT||0)+dt*(CH.carveK||1)*(.45+.55*smooth(CARVE.edge,CARVE.full,e));const lv=s.dcT>=CARVE.t2?2:s.dcT>=CARVE.t1?1:0;if(lv>(s.dcLv||0)){s.dcLv=lv;raceSfx('charge',lv)}
     if(lv&&s.scr&&Math.random()<.85)for(let i=0;i<2;i++)s.sparks.push({x:s.scr.x+side*rand(20,60)*s.scr.s/CFG.rigScale*.012+rand(-12,12),y:s.scr.y+rand(-4,6),vx:-side*rand(40,160),vy:-rand(30,120),life:.32,col:lv>1?(Math.random()<.5?'#ff8a3c':'#ffd23f'):(Math.random()<.5?'#5ab8ff':'#bfe9ff'),star:true,sz:lv>1?7.5:5.5})}
-  else if(s.dcT){const lv=s.dcLv||0;s.dcT=0;s.dcLv=0;if(lv&&s.hitTime<0){const B=lv>1?CARVE.b2:CARVE.b1;s.boostT=Math.max(s.boostT,B[0]);s.boostCap=Math.max(s.boostCap,B[1]);s.boostA=Math.max(s.boostA,B[2]);s.capK=Math.max(s.capK,1+B[1]*.6);raceBoostFx(lv>1?'carve2':'carve1',lv>1);popup(lv>1?'🔥 카빙 부스트!!':'💨 카빙 부스트','#bfe9ff')}}}
+  else if(s.dcT){s.dcOff=(s.dcOff||0)+dt;if(s.dcOff>=CARVE.gap){const lv=s.dcLv||0;s.dcT=0;s.dcLv=0;s.dcOff=0;if(lv){const B=lv>1?CARVE.b2:CARVE.b1;s.boostT=Math.max(s.boostT,B[0]*(CH.boostK||1));s.boostCap=Math.max(s.boostCap,B[1]);s.boostA=Math.max(s.boostA,B[2]);s.capK=Math.max(s.capK,1+B[1]*.6);raceBoostFx(lv>1?'carve2':'carve1',lv>1)}}}}
 function raceGrindTick(h){const s=game;s.v=Math.min(s.v+6.5*h,CFG.maxSpeed*1.14);if(s.scr&&Math.random()<.5)s.sparks.push({x:s.scr.x+rand(-10,10),y:s.scr.y,vx:rand(-60,60),vy:rand(20,90),life:.25,col:'#ffb84a'})}
 const BUMP={dz:1.6,dx:1.35,push:7,slow:.985};
 function raceBumps(dt){const s=game;if(RACE.phase!=='run'||s.finished||s.air||s.ball>0||s.hitTime>=0)return;s.bumpCd=Math.max(0,(s.bumpCd||0)-dt);
@@ -6917,6 +6946,24 @@ const RACE_ITEM_SPR=(()=>{const OL='#3b2117';
     })
   }})();
 
+// 좌우 반전: 화면 가장자리 분홍 맥동 + 상단 큰 배너 + 남은 시간 막대
+function drawRevHUD(){const s=game;if(!(s.revT>0)||RACE.phase!=='run'||s.finished)return;const k=HUD.k,t=s.time,u=clamp(s.revT/RTUNE.rev,0,1),pulse=.75+.25*Math.sin(t*9);
+  ctx.save();const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.32,W/2,H/2,Math.max(W,H)*.72);vg.addColorStop(0,'rgba(255,90,200,0)');vg.addColorStop(1,'rgba(255,90,200,'+(.30*pulse).toFixed(3)+')');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  const y=HUD.t+104*k;ctx.textAlign='center';sticker('⇄ 좌우 반대!',W/2,y,'#ff8ae0',30*k*(.96+.04*pulse),'italic 900');
+  const bw=170*k,bh=8*k,bx=W/2-bw/2,by=y+14*k;ctx.fillStyle='rgba(60,20,50,.45)';ctx.fillRect(bx,by,bw,bh);ctx.fillStyle='#ff8ae0';ctx.fillRect(bx,by,bw*u,bh);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(bx,by,bw,bh);
+  ctx.font='900 '+(13*k)+'px '+GAME_FONT;ctx.fillStyle='#fff';ctx.fillText(s.revT.toFixed(1)+'초',W/2,by+bh+15*k);ctx.textAlign='left';ctx.restore()}
+// 출발 부스트: 중앙에서 퍼지는 속도선 + 주황빛 테두리
+function drawStartFx(){const s=game,f=s.startFx||0;if(f<=0)return;const a=Math.min(1,f/.6),lv=s.startLv||1,t=s.time,cx=W/2,cy=H*.5;ctx.save();
+  const vg=ctx.createRadialGradient(cx,cy,Math.min(W,H)*.25,cx,cy,Math.max(W,H)*.7);vg.addColorStop(0,'rgba(255,170,40,0)');vg.addColorStop(1,'rgba(255,120,30,'+(.28*a*lv/2+.08*a).toFixed(3)+')');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  ctx.lineCap='round';const N=lv>1?30:18;for(let i=0;i<N;i++){const ang=i/N*Math.PI*2+i*.37,r0=Math.min(W,H)*(.22+((i*.173+t*2.6)%1)*.5),len=Math.min(W,H)*(.08+.06*(i%3));
+    ctx.globalAlpha=a*(.35+.25*(i%2));ctx.strokeStyle=i%3?'#ffd23f':'#fff6d8';ctx.lineWidth=(lv>1?4:3)-(i%2);ctx.beginPath();ctx.moveTo(cx+Math.cos(ang)*r0,cy+Math.sin(ang)*r0*.62);ctx.lineTo(cx+Math.cos(ang)*(r0+len),cy+Math.sin(ang)*(r0+len)*.62);ctx.stroke()}
+  ctx.restore()}
+// 슬립스트림: 따라가는 동안 바람 줄기 + 캐릭터 아래 게이지
+function drawSlipFx(){const s=game,o=s.slipOn||0;if(o<.05&&!(s.slipFlash>0))return;const k=HUD.k,t=s.time;ctx.save();ctx.lineCap='round';
+  if(o>.05){for(let i=0;i<12;i++){const side=i%2?1:-1,ph=(i*.29+t*3.2)%1,x=W/2+side*W*(.16+.05*(i%3))*(1-ph*.35),y=H*(.25+ph*.6);for(const [c,lw] of [['rgba(20,90,140,.55)',4.4],['#9fe8ff',2.4]]){ctx.globalAlpha=o*.85*(1-ph);ctx.strokeStyle=c;ctx.lineWidth=lw;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+side*6,y+44*k);ctx.stroke()}}
+    if(s.scr){const g=s.slipG||0,bw=78*k,bh=8*k,bx=s.scr.x-bw/2,by=s.scr.y+30*k;ctx.globalAlpha=Math.min(1,o*1.4);ctx.fillStyle='rgba(20,60,90,.55)';ctx.fillRect(bx,by,bw,bh);ctx.fillStyle=g>.8?'#ffe066':'#7fdcff';ctx.fillRect(bx,by,bw*g,bh);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(bx,by,bw,bh);ctx.font='900 '+(13*k)+'px '+GAME_FONT;ctx.textAlign='right';ctx.fillStyle='#1d4f6e';ctx.fillText('💨',bx-4*k,by+bh);ctx.textAlign='left'}}
+  if(s.slipFlash>0){ctx.globalAlpha=Math.min(1,s.slipFlash*2);ctx.textAlign='center';sticker('💨 슬립스트림!',W/2,H*.62,'#8ef4ff',22*k,'italic 900');ctx.textAlign='left'}
+  ctx.restore()}
 function drawThreatAlert(){const s=game;RACE._thrOn=0;if(RACE.phase!=='run'||s.finished)return;let best=null;
   for(const p of RACE.projs){if(p.done||p.k==='cloud'||p.tg!==RACE.myId)continue;const d=s.z-p.z;if(d<-3||d>240)continue;
     const tti=Math.max(0,d)/Math.max(6,(p.v||40)-s.v);if(!best||tti<best.tti)best={k:'ghost',d,tti,x:p.x}}
@@ -7004,8 +7051,8 @@ function raceWallPhys(s,h){const R=RACE.R;if(!R.prof&&!R.guards.length)return;
   if(pk>.5&&!s.air&&(u>lim-.02||u<-lim+.02)){const vl=s.v*Math.sin(s.heading)*Math.sign(u);if(vl>5){s.x=c+Math.sign(u)*lim;s.pipeAir=Math.sign(u);s.heading=0;takeOff(Math.min(RTUNE.pipeAirMax,vl*.5),null,'pipe');popup('⤴ 하프파이프 에어!','#ffd6f6');return}}
   if(u>lim||u<-lim){s.x=c+Math.sign(u)*lim;const ry=Math.atan((pisteCX(s.z+6)+r.o-(pisteCX(s.z-2)+r.o))/8),rel=s.heading-ry;
     if(Math.sin(rel)*u>0){   // 난간 쪽으로 향하던 만큼만: 진행 방향을 길(난간) 방향으로 정렬, 속도는 부딪힌 각도에 비례해 한 번만 감소
-      const hit=Math.abs(rel)>.07;s.heading=ry+rel*.25;if(hit&&(!s._grdT||s.time-s._grdT>.3))s.v*=1-Math.min(.12,Math.abs(rel)*.35);
-    if(hit&&(!s._grdT||s.time-s._grdT>.45)){s._grdT=s.time;raceSfx('bump');if(s.scr)for(let i=0;i<10;i++)s.sparks.push({x:s.scr.x+Math.sign(u)*40*s.scr.s,y:s.scr.y-20*s.scr.s,vx:rand(-120,120)-Math.sign(u)*80,vy:rand(-160,-40),life:rand(.25,.45),col:i&1?'#ff8ae0':'#8ef4ff',star:true,sz:rand(4,7)})}}}}
+      const hit=Math.abs(rel)>.07;s.heading=ry+rel*.25;if(s.air)s.toHead=s.heading;
+    if(hit&&(!s._grdT||s.time-s._grdT>.45)){s._grdT=s.time;s.v*=1-Math.min(.12,Math.abs(rel)*.35);raceSfx('bump');if(s.scr)for(let i=0;i<10;i++)s.sparks.push({x:s.scr.x+Math.sign(u)*40*s.scr.s,y:s.scr.y-20*s.scr.s,vx:rand(-120,120)-Math.sign(u)*80,vy:rand(-160,-40),life:rand(.25,.45),col:i&1?'#ff8ae0':'#8ef4ff',star:true,sz:rand(4,7)})}}}}
 function guardRoad(g,z,x){const rr=raceRoads(z);if(rr.length<2)return rr[0];if(g.road==null)return null;const c=pisteCX(z);let bi=0,bd=1e9;for(let i=0;i<rr.length;i++){const d=Math.abs(x-c-rr[i].o);if(d<bd){bd=d;bi=i}}return bi===Math.min(g.road,rr.length-1)?rr[bi]:null}
 function botWallPhys(b){const g=raceGuardAt(b.z);if(!g)return;const r=guardRoad(g,b.z,b.x);if(!r)return;const c=pisteCX(b.z)+r.o,lim=r.w-.5;if(b.x>c+lim)b.x=c+lim;else if(b.x<c-lim)b.x=c-lim}
 
@@ -7146,7 +7193,7 @@ function raceThwompStep(s,prevZ,hAbove){
   for(let i=0;i<T.length;i++){
     const th=T[i],st=thwompState(th,RACE.t);
     // 쿵 떨어지는 순간 가까이 있으면 미세 진동 + 묵직한 착지음
-    if(st.impact>.82&&!th._impS&&Math.abs(th.z-s.z)<48){th._impS=1;sfx('land',10);if(Math.abs(th.z-s.z)<28)s.landHard=Math.max(s.landHard,.22)}
+    if(st.impact>.82&&!th._impS&&(th.row==null||th.lead)&&Math.abs(th.z-s.z)<48){th._impS=1;sfx('land',10);if(Math.abs(th.z-s.z)<28)s.landHard=Math.max(s.landHard,.22)}
     else if(st.impact<.2)th._impS=0;
     if(!(prevZ<th.z+.8&&s.z>=th.z-.8))continue;
     if(s.thwDone.has(th))continue;
@@ -7194,11 +7241,10 @@ function drawStarThwomp(th,a){
   }else if(st.state==='down'){
     // 쿵 찍힌 크레이터 균열 + 골드 충격파 링
     ctx.strokeStyle='rgba(255,235,120,.82)';ctx.lineWidth=Math.max(1.2,gP.s*.11);
-    for(let k=0;k<6;k++){
-      const ang=k*Math.PI/3+.25;
-      ctx.beginPath();ctx.moveTo(gP.x+Math.cos(ang)*rx*.45,gP.y+Math.sin(ang)*ry*.45);
-      ctx.lineTo(gP.x+Math.cos(ang)*rx*1.32,gP.y+Math.sin(ang)*ry*1.32);ctx.stroke();
-    }
+    ctx.beginPath();for(let k=0;k<6;k++){
+      const ang=k*Math.PI/3+.25,cs=Math.cos(ang),sn=Math.sin(ang);
+      ctx.moveTo(gP.x+cs*rx*.45,gP.y+sn*ry*.45);ctx.lineTo(gP.x+cs*rx*1.32,gP.y+sn*ry*1.32);
+    }ctx.stroke();
     if(st.impact>0){
       const ex=1+(1-st.impact)*1.15;
       ctx.strokeStyle=`rgba(255,244,148,${(st.impact*.92).toFixed(3)})`;
@@ -7219,7 +7265,7 @@ function drawStarThwomp(th,a){
 // ---- 반투명 유리 프리즘 무지개 도로 (배경 우주가 은은하게 비치고 크리스탈 그리드·네온이 빛남!) ----
 const RB_COL=(()=>{const o=[];for(let i=0;i<24;i++){const h=i/24*300/60,c=.95*(1-Math.abs(2*.64-1)),x=c*(1-Math.abs(h%2-1)),m=.64-c/2;let r=0,g=0,b=0;
   if(h<1){r=c;g=x}else if(h<2){r=x;g=c}else if(h<3){g=c;b=x}else if(h<4){g=x;b=c}else{r=x;b=c}o.push([Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)])}return o})();
-const RB_PA=[],RB_PB=[];
+const RB_PA=[],RB_PB=[],RB_STOPC=[];
 // 뒤집힌(화면상 위로 꺾인) 조각을 건너뛰어도 되는가: 파이프·뱅크가 아니고, 카메라와 그 조각 사이에 우주 점프 구멍이 없으면 앞 조각이 덮으므로 안 보임
 function rbFlatSkip(za,zb){if(raceProfAt(za)||raceProfAt(zb))return false;const G=RACE.R.gaps;for(let i=0;i<G.length;i++)if(G[i].z0>cam.z-2&&G[i].z0<zb+2)return false;return true}
 function raceDrawRainbow(a,b,fog,A,B,jd){
@@ -7275,10 +7321,8 @@ function raceDrawRainbow(a,b,fog,A,B,jd){
     const al=ga*(.42+.11*sheen);
     const gx0=(RB_PA[0].x+RB_PB[0].x)*.5,gy0=(RB_PA[0].y+RB_PB[0].y)*.5;
     const gx1=(RB_PA[N].x+RB_PB[N].x)*.5,gy1=(RB_PA[N].y+RB_PB[N].y)*.5;
-    const gr=ctx.createLinearGradient(gx0,gy0,gx1,gy1);
-    for(let k=0;k<stops.length;k++){
-      gr.addColorStop(stops[k][0],`rgba(${stops[k][1]},${al.toFixed(3)})`);
-    }
+    const gr=ctx.createLinearGradient(gx0,gy0,gx1,gy1),aq=Math.round(al*400),SC=RB_STOPC[aq]||(RB_STOPC[aq]=stops.map(s=>`rgba(${s[1]},${(aq/400).toFixed(4)})`));
+    for(let k=0;k<stops.length;k++)gr.addColorStop(stops[k][0],SC[k]);
     ctx.globalAlpha=1;
     ctx.beginPath();
     ctx.moveTo(RB_PA[0].x,RB_PA[0].y+.45);
@@ -8470,10 +8514,10 @@ function raceUI(){const s=game,k=HUD.k,R=RACE.R;if(!R)return;ctx.save();ctx.text
   if(!HUD.portrait){const top=HUD.t+(58+n*19+14)*k,mh=Math.min(250*k,H-HUD.b-top-120*k);if(mh>110*k)drawMiniMap(HUD.l+4*k,top,58*k,mh)}
   if((s.agK||0)>.25){ctx.save();ctx.globalAlpha=s.agK;ctx.textAlign='center';sticker('🌌 ANTI-GRAVITY',W/2,HUD.t+64*k,'#9ef4ff',14*k,'800');ctx.textAlign='left';ctx.restore()}
   drawPopups();ctx.restore();
-  drawThreatAlert();drawRearWarn();drawBoostScreen();
+  drawThreatAlert();drawRearWarn();drawBoostScreen();drawStartFx();drawSlipFx();drawRevHUD();
   if(RACE.phase==='count'||(RACE.phase==='run'&&RACE.t<.8)){const c=RACE.phase==='count'?Math.ceil(RACE.cd):0,txt=RACE.phase==='count'?(c>3?'준비':String(c)):'GO!',fr=RACE.phase==='count'?RACE.cd-Math.floor(RACE.cd):1-RACE.t/.8;
     ctx.textAlign='center';sticker(txt,W/2,H*.42,txt==='GO!'?'#7ddc6a':'#ffe066',(70+fr*30)*k,'italic 900');ctx.textAlign='left';
-    if(RACE.phase==='count'&&RACE.cd<2.6){ctx.textAlign='center';sticker(isTouchUI()?'GO 직전에 점프 버튼 → 스타트 부스트':'GO 직전에 스페이스 → 스타트 부스트',W/2,H*.42+50*k,'#ffffff',15*k,'900');ctx.textAlign='left'}}
+    if(RACE.phase==='count'&&RACE.cd<2.6){ctx.textAlign='center';sticker('🚀 GO 직전에 점프!',W/2,H*.42+50*k,'#ffffff',15*k,'900');ctx.textAlign='left'}}
   if(s.finished&&RACE.phase!=='result'){const pl2=RACE.order.indexOf(me)+1;ctx.textAlign='center';sticker('FINISH! '+pl2+'위',W/2,H*.3,'#ffe066',48*k,'italic 900');
     const left=RACE.online?RACE.endLeft:RACE.endT;if(left>0&&left<RSH.FINISH_WAIT+.5)sticker('다른 선수 기다리는 중 · '+Math.ceil(left)+'초',W/2,H*.3+36*k,'#ffffff',15*k,'900');ctx.textAlign='left'}
   else if(RACE.phase==='run'&&!s.finished){const left=RACE.online?RACE.endLeft:RACE.endT;if(left>0){ctx.textAlign='center';sticker('남은 시간 '+Math.ceil(left)+'초',W/2,HUD.t+70*k,'#ff9a8a',22*k,'italic 900');ctx.textAlign='left'}}
